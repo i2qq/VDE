@@ -408,7 +408,7 @@ case "$PKG_MGR" in
         apt_run update -y
         apt_run install -y --no-install-recommends \
             labwc waybar swaybg wofi foot xterm pcmanfm \
-            python3 python3-gi gir1.2-gtk-3.0 gir1.2-vte-2.91 gir1.2-gtk-layer-shell-0.1 \
+            python3 python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-vte-2.91 gir1.2-gtklayershell-0.1 \
             espeak-ng pipewire wireplumber pulseaudio-utils \
             wayland-protocols libgl1-mesa-dri libglib2.0-bin \
             brightnessctl grim slurp wl-clipboard polkitd xdg-utils \
@@ -418,7 +418,7 @@ case "$PKG_MGR" in
             python3 python3-gi gir1.2-gtk-3.0 \
             pipewire wireplumber wayland-protocols \
             libgl1-mesa-dri brightnessctl grim slurp wl-clipboard polkitd xdg-utils
-        apt_run install -y --no-install-recommends gir1.2-gtk-layer-shell-0.1 libgtk-layer-shell0 python3-gi-cairo 2>/dev/null || true
+        apt_run install -y --no-install-recommends gir1.2-gtklayershell-0.1 libgtk-layer-shell0 python3-gi-cairo 2>/dev/null || true
         ;;
     zypper)
         echo -e "${C_CYAN}>> Installing openSUSE packages via zypper...${C_RESET}"

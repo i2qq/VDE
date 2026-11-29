@@ -336,8 +336,9 @@ class StartMenuOverlay(Gtk.Window):
         self.grid.set_max_children_per_line(6)
         self.grid.set_min_children_per_line(6)
         self.grid.set_selection_mode(Gtk.SelectionMode.NONE)
-        self.grid.set_row_spacing(6)
+        self.grid.set_row_spacing(10)
         self.grid.set_column_spacing(6)
+        self.grid.set_valign(Gtk.Align.START)
 
         self.tiles = []
         for app in START_MENU_APPS:
@@ -355,15 +356,18 @@ class StartMenuOverlay(Gtk.Window):
         footer.get_style_context().add_class("vde-footer")
         root.pack_end(footer, False, False, 0)
 
-        user_lbl = Gtk.Label(label=f"👤 {getpass.getuser().capitalize()}")
-        footer.pack_start(user_lbl, False, False, 0)
+        user_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        user_box.pack_start(load_icon("avatar-default", 18, "user-info"), False, False, 0)
+        user_box.pack_start(Gtk.Label(label=getpass.getuser().capitalize()), False, False, 0)
+        footer.pack_start(user_box, False, False, 0)
 
-        for lbl, tip, cmd in [
-            ("🔒", "Lock (Win+L)", "sh -c 'swaylock -c 18181b || loginctl lock-session'"),
-            ("🔄", "Restart", "systemctl reboot"),
-            ("⏻", "Shut Down", "systemctl poweroff"),
+        for icon_name, fb, tip, cmd in [
+            ("tray-lock", "system-lock-screen", "Lock (Win+L)", "sh -c 'swaylock -c 18181b || loginctl lock-session'"),
+            ("view-refresh", "system-reboot", "Restart", "systemctl reboot"),
+            ("system-shutdown", "application-exit", "Shut Down", "systemctl poweroff"),
         ]:
-            b = Gtk.Button(label=lbl)
+            b = Gtk.Button()
+            b.add(load_icon(icon_name, 16, fb))
             b.get_style_context().add_class("vde-flat")
             b.set_tooltip_text(tip)
             b.connect("clicked", lambda _, c=cmd: (self.hide_animated(), subprocess.Popen(c, shell=True)))
