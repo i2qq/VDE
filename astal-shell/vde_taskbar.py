@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-VDE Windows 11 Fluent Taskbar (Windhawk Acrylic Styler Edition)
-Native Sub-15MB RAM • 1-to-1 Windows 11 Centered Dock & Control Center
+VDE VDE Fluent Fluent Taskbar (Windhawk Acrylic Styler Edition)
+Native Sub-15MB RAM • VDE Fluent Centered Dock & Control Center
 Zero External Dependencies • Universal Wayland Layer-Shell & X11 Dock Support
 """
 
@@ -464,7 +464,7 @@ class VDETaskbarWindow(Gtk.Window):
         start_btn.get_style_context().add_class("start-btn")
         start_img = self.get_asset_icon("vde", "start-here", 22)
         start_btn.add(start_img)
-        start_btn.set_tooltip_text("Start Menu (Win Key)")
+        start_btn.set_tooltip_text("Start Menu (❖)")
         start_btn.connect("clicked", lambda b: self.spawn_cmd("/usr/local/bin/vde-launcher"))
         dock.pack_start(start_btn, False, False, 0)
 
@@ -473,7 +473,7 @@ class VDETaskbarWindow(Gtk.Window):
         search_btn.get_style_context().add_class("start-btn")
         search_img = self.get_asset_icon("search", "system-search", 18)
         search_btn.add(search_img)
-        search_btn.set_tooltip_text("Search (Win+Space)")
+        search_btn.set_tooltip_text("Search (❖+Space)")
         search_btn.connect("clicked", lambda b: self.spawn_cmd("/usr/local/bin/vde-launcher"))
         dock.pack_start(search_btn, False, False, 0)
 
@@ -532,7 +532,7 @@ class VDETaskbarWindow(Gtk.Window):
         qs_box.pack_start(self.vol_icon, False, False, 0)
         qs_box.pack_start(self.bat_icon, False, False, 0)
         qs_btn.add(qs_box)
-        qs_btn.set_tooltip_text("Quick Settings & Network (Win+A)")
+        qs_btn.set_tooltip_text("Quick Settings & Network (❖+A)")
         qs_btn.connect("clicked", lambda b: self.spawn_cmd("/usr/local/bin/vde-quicksettings"))
         box.pack_start(qs_btn, False, False, 0)
 
@@ -553,7 +553,7 @@ class VDETaskbarWindow(Gtk.Window):
         clock_box.pack_start(self.time_lbl, False, False, 0)
         clock_box.pack_start(self.date_lbl, False, False, 0)
         clock_btn.add(clock_box)
-        clock_btn.set_tooltip_text("Notification & Calendar Center (Win+N)")
+        clock_btn.set_tooltip_text("Notification & Calendar Center (❖+N)")
         clock_btn.connect("clicked", lambda b: self.spawn_cmd("/usr/local/bin/vde-quicksettings"))
         box.pack_start(clock_btn, False, False, 0)
 

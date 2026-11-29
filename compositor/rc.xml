@@ -110,7 +110,7 @@
     <!-- VDE Shell Integration (Start & Apps)           -->
     <!-- ============================================== -->
     <!-- Super / Super + Space / Super_L / Super_R: Toggle Start Menu Launcher -->
-    <!-- onRelease="yes" prevents Super_L/R from swallowing Win+Key combos -->
+    <!-- onRelease="yes" prevents Super_L/R from swallowing Meta+Key combos -->
     <keybind key="W-space">
       <action name="Execute">
         <command>/usr/local/bin/vde-launcher</command>

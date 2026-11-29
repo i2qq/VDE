@@ -32,7 +32,7 @@ headerbar .subtitle {
   color: #a1a1aa;
 }
 
-/* Windows 11 Titlebar Window Control Buttons */
+/* VDE Fluent Titlebar Window Control Buttons */
 headerbar button.titlebutton {
   background: transparent;
   border: none;
@@ -54,7 +54,7 @@ headerbar button.titlebutton:active {
   background: rgba(255, 255, 255, 0.04);
 }
 
-/* Windows 11 Close Button Red Hover */
+/* VDE Fluent Close Button Red Hover */
 headerbar button.titlebutton.close:hover {
   background-color: #c42b1c;
   color: #ffffff;
@@ -107,7 +107,7 @@ entry:focus {
   box-shadow: 0 0 0 1px #38bdf8;
 }
 
-/* Fluent Buttons (Compact Windows 11 Proportions) */
+/* Fluent Buttons (Compact VDE Fluent Proportions) */
 button {
   background-color: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.08);

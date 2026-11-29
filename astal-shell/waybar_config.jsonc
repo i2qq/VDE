@@ -37,7 +37,7 @@
 
   "custom/start": {
     "format": " ⊞ ",
-    "tooltip-format": "Start Menu (Win Key)",
+    "tooltip-format": "Start Menu (❖)",
     "on-click": "/usr/local/bin/vde-launcher"
   },
 
@@ -55,7 +55,7 @@
 
   "custom/settings": {
     "format": "  ",
-    "tooltip-format": "Crossings Settings (Win+I)",
+    "tooltip-format": "Crossings Settings (❖+I)",
     "on-click": "/usr/local/bin/crossings"
   },
 

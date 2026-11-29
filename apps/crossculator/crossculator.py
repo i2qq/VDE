@@ -104,7 +104,7 @@ button.eq-btn:hover {
     min-width: 180px;
 }
 
-/* Windows 11 / Windhawk Titlebar Button Controls */
+/* VDE Fluent Titlebar Button Controls */
 headerbar button.titlebutton {
     background: transparent;
     border: none;

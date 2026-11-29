@@ -90,7 +90,7 @@ button.sec-btn:hover {
     background: rgba(255, 255, 255, 0.15);
 }
 
-/* Windows 11 / Windhawk Titlebar Button Controls */
+/* VDE Fluent Titlebar Button Controls */
 headerbar button.titlebutton {
     background: transparent;
     border: none;

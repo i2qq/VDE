@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Crossmanager — VDE Fluent File Explorer
-1-to-1 Windows 11 Fluent Dark Mica File Manager for Victorious Desktop Environment
+VDE Fluent Fluent Dark Mica File Manager for Victorious Desktop Environment
 """
 
 import os
@@ -126,7 +126,7 @@ button.cmd-btn:hover {
     color: #ffffff;
 }
 
-/* Windows 11 / Windhawk Titlebar Button Controls */
+/* VDE Fluent Titlebar Button Controls */
 headerbar button.titlebutton {
     background: transparent;
     border: none;

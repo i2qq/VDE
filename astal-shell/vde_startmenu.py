@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-VDE Windows 11 Start Menu (Windhawk Acrylic Styler Edition)
+VDE VDE Fluent Start Menu (Windhawk Acrylic Styler Edition)
 Native Fluent Dark Mica Application Launcher & Action Center
-Zero Telemetry • Sub-15MB RAM • 1-to-1 Windows 11 Layout
+Zero Telemetry • Sub-15MB RAM • VDE Fluent Layout
 """
 
 import os

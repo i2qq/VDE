@@ -1,6 +1,6 @@
 /* ==============================================================================
  * VDE Dark Mica / Windhawk Acrylic Taskbar Styling
- * Inspired by Windows 11 with Windhawk Taskbar Acrylic & Styler Mods
+ * Inspired by VDE Fluent with Windhawk Taskbar Acrylic & Styler Mods
  * High-translucency glassmorphism, glowing indicator pills, and refined spacing
  * ============================================================================== */
 
@@ -21,7 +21,7 @@ window#waybar {
   transition: all 0.2s ease;
 }
 
-/* Tooltip (Windows 11 Acrylic Style) */
+/* Tooltip (VDE Fluent Acrylic Style) */
 tooltip {
   background: rgba(20, 20, 24, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -78,7 +78,7 @@ tooltip label {
   transition: all 0.15s ease;
 }
 
-/* Start Button (Windows 11 Accent Glow) */
+/* Start Button (VDE Fluent Accent Glow) */
 #custom-start {
   color: #38bdf8;
   font-size: 18px;

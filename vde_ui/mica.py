@@ -1,6 +1,6 @@
 """
 VDE Wallpaper-Sampled Mica Backdrop Engine.
-Creates true Windows 11-style Mica surfaces on Labwc with zero compositor overhead:
+Creates true VDE Fluent Mica surfaces on Labwc with zero compositor overhead:
 pre-blurs the active desktop wallpaper into a cached surface and paints the
 screen-aligned blurred slice + dark tint + subtle 1px glass highlight via Cairo.
 """

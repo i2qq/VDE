@@ -96,7 +96,7 @@ button.tab-close-btn:hover {
     color: #ffffff;
 }
 
-/* Windows 11 / Windhawk Titlebar Button Controls */
+/* VDE Fluent Titlebar Button Controls */
 headerbar button.titlebutton {
     background: transparent;
     border: none;

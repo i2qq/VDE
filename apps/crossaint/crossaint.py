@@ -62,7 +62,7 @@ button.tool-btn:checked {
     background-color: #27272a;
 }
 
-/* Windows 11 / Windhawk Titlebar Button Controls */
+/* VDE Fluent Titlebar Button Controls */
 headerbar button.titlebutton {
     background: transparent;
     border: none;

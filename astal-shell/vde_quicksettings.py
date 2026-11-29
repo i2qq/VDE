@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-VDE Windows 11 Quick Settings & Notification Center (Windhawk Styler Edition)
+VDE VDE Fluent Quick Settings & Notification Center (Windhawk Styler Edition)
 Native Fluent Dark Mica Quick Actions, Volume & Brightness Sliders, Calendar
-Zero Telemetry • Sub-12MB RAM • 1-to-1 Windows 11 Action Center
+Zero Telemetry • Sub-12MB RAM • VDE Fluent Action Center
 """
 
 import os

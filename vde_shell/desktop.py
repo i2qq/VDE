@@ -1,6 +1,6 @@
 """
 VDE Interactive Desktop / Home Screen Layer (Layer.BACKGROUND).
-Renders the desktop wallpaper (cover-scaled), Windows-style vertical columns
+Renders the desktop wallpaper (cover-scaled), VDE vertical columns
 of borderless Desktop Icons (This PC, Recycle Bin, plus ~/Desktop items),
 and a Fluent Dark Mica right-click context menu.
 """
@@ -158,7 +158,7 @@ class DesktopWindow(Gtk.Window):
         event_box.connect("button-press-event", self._on_bg_click)
         self.add(event_box)
 
-        # Deterministic Windows-style vertical columns down the left edge
+        # Deterministic VDE vertical columns down the left edge
         self.icon_grid = Gtk.Grid()
         self.icon_grid.set_row_spacing(8)
         self.icon_grid.set_column_spacing(8)

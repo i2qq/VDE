@@ -2,7 +2,7 @@
 """
 VDE Unified Shell Daemon (v2)
 Single lightweight GTK3 process hosting:
-  - Windows 11 Centered Taskbar (with live /proc Windhawk active indicators)
+  - VDE Fluent Centered Taskbar (with live /proc Windhawk active indicators)
   - Instant-toggle Start Menu (with wallpaper-sampled Mica + smooth slide/fade)
   - Instant-toggle Quick Settings & Calendar (with volume/brightness/GameMode)
 Communicates over ~/.cache/vde/shell.sock for <5ms zero-lag toggling.
@@ -299,7 +299,7 @@ class StartMenuOverlay(Gtk.Window):
         self.set_title("vde-startmenu")
         self.set_decorated(False)
         self.set_resizable(False)
-        self.set_default_size(560, 520)
+        self.set_default_size(520, 360)
         self.set_skip_taskbar_hint(True)
         self.set_skip_pager_hint(True)
         self.set_keep_above(True)
@@ -322,7 +322,7 @@ class StartMenuOverlay(Gtk.Window):
         root.pack_start(content, True, True, 0)
 
         self.search_entry = Gtk.Entry()
-        self.search_entry.set_placeholder_text("Search apps, settings, or Windows .exe...")
+        self.search_entry.set_placeholder_text("Search apps, files, and settings...")
         self.search_entry.get_style_context().add_class("vde-search")
         self.search_entry.connect("changed", self._on_search)
         self.search_entry.connect("activate", self._on_activate)
@@ -362,7 +362,7 @@ class StartMenuOverlay(Gtk.Window):
         footer.pack_start(user_box, False, False, 0)
 
         for icon_name, fb, tip, cmd in [
-            ("tray-lock", "system-lock-screen", "Lock (Win+L)", "sh -c 'swaylock -c 18181b || loginctl lock-session'"),
+            ("tray-lock", "system-lock-screen", "Lock (❖+L)", "sh -c 'swaylock -c 18181b || loginctl lock-session'"),
             ("view-refresh", "system-reboot", "Restart", "systemctl reboot"),
             ("system-shutdown", "application-exit", "Shut Down", "systemctl poweroff"),
         ]:
@@ -417,7 +417,7 @@ class StartMenuOverlay(Gtk.Window):
     def show_animated(self):
         if not self._layered:
             x, y, w, h = get_primary_geometry()
-            self.move(x + (w - 560) // 2, y + h - 520 - 56)
+            self.move(x + (w - 520) // 2, y + h - 360 - 56)
         self.search_entry.set_text("")
         self.show_all()
         self.present()
@@ -544,7 +544,7 @@ class QuickSettingsOverlay(Gtk.Window):
 
 
 def make_fluent_start_logo(size=20):
-    """Pure GTK3 CSS 4-pane Windows 11 / VDE Fluent logo (zero Cairo dependency)."""
+    """Pure GTK3 CSS 4-pane VDE Fluent / VDE Fluent logo (zero Cairo dependency)."""
     grid = Gtk.Grid(row_spacing=2, column_spacing=2)
     grid.set_valign(Gtk.Align.CENTER)
     grid.set_halign(Gtk.Align.CENTER)
@@ -612,14 +612,14 @@ class TaskbarWindow(Gtk.Window):
         start_btn = Gtk.Button()
         start_btn.get_style_context().add_class("start-btn")
         start_btn.add(make_fluent_start_logo(20))
-        start_btn.set_tooltip_text("Start Menu (Win)")
+        start_btn.set_tooltip_text("Start Menu (❖)")
         start_btn.connect("clicked", lambda *_: self.shell.toggle_start())
         center.pack_start(start_btn, False, False, 0)
 
         search_btn = Gtk.Button()
         search_btn.get_style_context().add_class("start-btn")
         search_btn.add(load_icon("search", 18, "system-search"))
-        search_btn.set_tooltip_text("Search (Win+Space)")
+        search_btn.set_tooltip_text("Search (❖+Space)")
         search_btn.connect("clicked", lambda *_: self.shell.toggle_start())
         center.pack_start(search_btn, False, False, 0)
 
@@ -656,7 +656,7 @@ class TaskbarWindow(Gtk.Window):
         for w in (self.net_icon, self.vol_icon, self.bat_icon):
             qs_box.pack_start(w, False, False, 0)
         qs_btn.add(qs_box)
-        qs_btn.set_tooltip_text("Quick Settings (Win+A)")
+        qs_btn.set_tooltip_text("Quick Settings (❖+A)")
         qs_btn.connect("clicked", lambda *_: self.shell.toggle_quicksettings())
         right.pack_start(qs_btn, False, False, 0)
 
@@ -670,7 +670,7 @@ class TaskbarWindow(Gtk.Window):
         cbox.pack_start(self.time_lbl, False, False, 0)
         cbox.pack_start(self.date_lbl, False, False, 0)
         clock_btn.add(cbox)
-        clock_btn.set_tooltip_text("Calendar & Notifications (Win+N)")
+        clock_btn.set_tooltip_text("Calendar & Notifications (❖+N)")
         clock_btn.connect("clicked", lambda *_: self.shell.toggle_quicksettings())
         right.pack_start(clock_btn, False, False, 0)
 

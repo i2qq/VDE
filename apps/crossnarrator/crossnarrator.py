@@ -76,7 +76,7 @@ button.sec-btn {
     padding: 8px 16px;
 }
 
-/* Windows 11 / Windhawk Titlebar Button Controls */
+/* VDE Fluent Titlebar Button Controls */
 headerbar button.titlebutton {
     background: transparent;
     border: none;

@@ -62,7 +62,7 @@ else
     echo " Mode: Standalone Direct DRM/KMS"
 fi
 echo " Compositor: Labwc (wlroots layer-shell)"
-echo " Shell: Windhawk Taskbar & Windows 11 Start Menu"
+echo " Shell: Windhawk Taskbar & VDE Fluent Start Menu"
 echo " Settings: Crossings Hub"
 echo " Applications: VDE Fluent Suite"
 echo "=========================================================="
