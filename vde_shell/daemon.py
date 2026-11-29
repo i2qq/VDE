@@ -808,9 +808,16 @@ class TaskbarWindow(Gtk.Window):
 
         main.set_center_widget(center)
 
-        # Right Zone
+        # Right Zone (icon-only tray chevron + network/volume/battery + 2-line clock + show desktop)
         right = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
         right.set_valign(Gtk.Align.CENTER)
+
+        chevron_btn = Gtk.Button()
+        chevron_btn.get_style_context().add_class("vde-flat")
+        chevron_btn.add(load_icon("pan-up-symbolic", 14, "go-up"))
+        chevron_btn.set_tooltip_text("Quick Settings (❖+A)")
+        chevron_btn.connect("clicked", lambda *_: self.shell.toggle_quicksettings())
+        right.pack_start(chevron_btn, False, False, 0)
 
         qs_btn = Gtk.Button()
         qs_btn.get_style_context().add_class("vde-flat")

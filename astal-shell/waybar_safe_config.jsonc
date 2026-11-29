@@ -7,9 +7,7 @@
   "margin-right": 0,
   "spacing": 4,
 
-  "modules-left": [
-    "custom/vde_pill"
-  ],
+  "modules-left": [],
 
   "modules-center": [
     "custom/start",
@@ -90,21 +88,22 @@
 
   "clock": {
     "format": "{:%I:%M %p\n%m/%d/%Y}",
-    "tooltip-format": "Open Calendar & Quick Settings",
-    "on-click": "/usr/local/bin/vde-quicksettings"
+    "tooltip-format": "Calendar & Date",
+    "on-click": "sh -c '/usr/local/bin/vde-shell-ctl toggle-calendar || /usr/local/bin/crossings'"
   },
 
   "pulseaudio": {
-    "format": "🔊 {volume}%",
-    "format-muted": "🔇 Muted",
-    "on-click": "/usr/local/bin/vde-quicksettings"
+    "format": "",
+    "format-muted": "",
+    "tooltip-format": "Volume: {volume}%",
+    "on-click": "sh -c '/usr/local/bin/vde-shell-ctl toggle-quicksettings || /usr/local/bin/crossings'"
   },
 
   "network": {
-    "format-wifi": " {signalStrength}%",
-    "format-ethernet": " Online",
-    "format-disconnected": "⚠ Offline",
-    "tooltip-format": "{ifname}",
-    "on-click": "/usr/local/bin/vde-quicksettings"
+    "format-wifi": "",
+    "format-ethernet": "",
+    "format-disconnected": "⚠",
+    "tooltip-format": "{ifname} ({ipaddr})",
+    "on-click": "sh -c '/usr/local/bin/vde-shell-ctl toggle-quicksettings || /usr/local/bin/crossings'"
   }
 }
