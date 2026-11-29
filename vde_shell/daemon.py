@@ -47,9 +47,21 @@ SOCKET_PATH = os.path.expanduser("~/.cache/vde/shell.sock")
 TASKBAR_HEIGHT = 48
 
 SHELL_CSS = b"""
-window.vde-surface {
-    background-color: transparent;
+window.vde-taskbar-win {
+    background-color: rgba(18, 18, 24, 0.92);
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
 }
+
+window.vde-popup-win {
+    background-color: rgba(24, 24, 30, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 12px;
+}
+
+.start-pane-tl { background-color: #38bdf8; border-radius: 2px; min-width: 8px; min-height: 8px; }
+.start-pane-tr { background-color: #60cdff; border-radius: 2px; min-width: 8px; min-height: 8px; }
+.start-pane-bl { background-color: #0284c7; border-radius: 2px; min-width: 8px; min-height: 8px; }
+.start-pane-br { background-color: #0ea5e9; border-radius: 2px; min-width: 8px; min-height: 8px; }
 
 .taskbar-container {
     min-height: 48px;
@@ -291,7 +303,7 @@ class StartMenuOverlay(Gtk.Window):
         self.set_skip_taskbar_hint(True)
         self.set_skip_pager_hint(True)
         self.set_keep_above(True)
-        self.get_style_context().add_class("vde-surface")
+        self.get_style_context().add_class("vde-popup-win")
 
         enable_rgba(self)
         attach_mica(self, corner_radius=14, tint=(0.10, 0.10, 0.13, 0.86), anchor_hint="bottom-center")
@@ -425,7 +437,7 @@ class QuickSettingsOverlay(Gtk.Window):
         self.set_skip_taskbar_hint(True)
         self.set_skip_pager_hint(True)
         self.set_keep_above(True)
-        self.get_style_context().add_class("vde-surface")
+        self.get_style_context().add_class("vde-popup-win")
 
         enable_rgba(self)
         attach_mica(self, corner_radius=14, tint=(0.10, 0.10, 0.13, 0.88), anchor_hint="bottom-right")
@@ -528,34 +540,21 @@ class QuickSettingsOverlay(Gtk.Window):
 
 
 def make_fluent_start_logo(size=20):
-    """Draw a crisp 4-pane Windows 11 / VDE Fluent logo via Cairo (never squished)."""
-    da = Gtk.DrawingArea()
-    da.set_size_request(size, size)
-
-    def _draw(_w, cr):
-        pad = 2.0
-        gap = 2.0
-        cell = (size - 2 * pad - gap) / 2.0
-        colors = [
-            (0.22, 0.74, 0.97, 1.0),  # top-left sky blue
-            (0.35, 0.80, 0.98, 1.0),  # top-right light cyan
-            (0.08, 0.58, 0.88, 1.0),  # bottom-left fluent blue
-            (0.16, 0.68, 0.94, 1.0),  # bottom-right cyan
-        ]
-        coords = [
-            (pad, pad),
-            (pad + cell + gap, pad),
-            (pad, pad + cell + gap),
-            (pad + cell + gap, pad + cell + gap),
-        ]
-        for (x, y), col in zip(coords, colors):
-            cr.set_source_rgba(*col)
-            cr.rectangle(x, y, cell, cell)
-            cr.fill()
-        return True
-
-    da.connect("draw", _draw)
-    return da
+    """Pure GTK3 CSS 4-pane Windows 11 / VDE Fluent logo (zero Cairo dependency)."""
+    grid = Gtk.Grid(row_spacing=2, column_spacing=2)
+    grid.set_valign(Gtk.Align.CENTER)
+    grid.set_halign(Gtk.Align.CENTER)
+    for cls, col, row in (
+        ("start-pane-tl", 0, 0),
+        ("start-pane-tr", 1, 0),
+        ("start-pane-bl", 0, 1),
+        ("start-pane-br", 1, 1),
+    ):
+        cell = Gtk.Box()
+        cell.set_size_request(8, 8)
+        cell.get_style_context().add_class(cls)
+        grid.attach(cell, col, row, 1, 1)
+    return grid
 
 
 class TaskbarWindow(Gtk.Window):
@@ -569,7 +568,7 @@ class TaskbarWindow(Gtk.Window):
         self.set_skip_taskbar_hint(True)
         self.set_skip_pager_hint(True)
         self.set_keep_above(True)
-        self.get_style_context().add_class("vde-surface")
+        self.get_style_context().add_class("vde-taskbar-win")
 
         enable_rgba(self)
         attach_mica(self, corner_radius=0, tint=(0.07, 0.07, 0.09, 0.84), border_rgba=(1.0, 1.0, 1.0, 0.12), anchor_hint="bottom")

@@ -15,7 +15,7 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf  # noqa: E402
 
-from .theme import ASSETS_DIR, get_primary_geometry  # noqa: E402
+from .theme import ASSETS_DIR, HAS_GI_CAIRO, get_primary_geometry  # noqa: E402
 
 
 def _find_wallpaper():
@@ -110,9 +110,10 @@ def attach_mica(
     """
     Attach a Cairo draw handler to `window` that paints a Mica blurred wallpaper
     backdrop + translucent dark acrylic tint + crisp 1px glass border.
-    `anchor_hint`: 'bottom' (taskbar), 'bottom-center' (start menu),
-                   'bottom-right' (quick settings), or 'center'.
+    Gracefully skips Cairo draw if python3-gi-cairo is unavailable (CSS handles styling).
     """
+    if not HAS_GI_CAIRO:
+        return
     backdrop = MicaBackdrop.shared()
 
     def _on_draw(widget, cr):

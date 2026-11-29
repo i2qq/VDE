@@ -2,6 +2,7 @@
 
 from .theme import (
     ASSETS_DIR,
+    HAS_GI_CAIRO,
     apply_vde_css,
     enable_rgba,
     load_icon,

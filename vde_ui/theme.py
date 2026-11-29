@@ -1,31 +1,11 @@
 """
-VDE UI Theme, Icon Scaling, RGBA Visual, and Layer-Shell Helpers.
-Preloads libgtk-layer-shell before GTK initializes so Wayland Layer-Shell
-anchoring works reliably in Python (PyGObject).
+VDE UI Theme, Icon Scaling, RGBA Visual, Cairo Detection, and Layer-Shell Helpers.
+Note: On Wayland, vde-bar sets LD_PRELOAD=libgtk-layer-shell.so.0 before starting
+Python so GtkLayerShell anchoring works natively without breaking Gtk.init().
 """
 
-import ctypes
-import ctypes.util
 import os
-
-# CRITICAL: libgtk-layer-shell MUST be preloaded with RTLD_GLOBAL before gi/Gtk
-# initializes Wayland surfaces, otherwise GtkLayerShell anchoring is ignored.
-for _lib_name in (
-    "libgtk-layer-shell.so.0",
-    "/usr/lib/x86_64-linux-gnu/libgtk-layer-shell.so.0",
-    "/usr/lib/aarch64-linux-gnu/libgtk-layer-shell.so.0",
-    "/usr/lib64/libgtk-layer-shell.so.0",
-    "/usr/lib/libgtk-layer-shell.so.0",
-    ctypes.util.find_library("gtk-layer-shell"),
-):
-    if _lib_name:
-        try:
-            ctypes.CDLL(_lib_name, mode=ctypes.RTLD_GLOBAL)
-            break
-        except OSError:
-            continue
-
-import gi  # noqa: E402
+import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
@@ -39,6 +19,13 @@ try:
 except Exception:
     GtkLayerShell = None
     HAS_LAYER_SHELL = False
+
+try:
+    import cairo  # noqa: F401
+    gi.require_foreign("cairo")
+    HAS_GI_CAIRO = True
+except Exception:
+    HAS_GI_CAIRO = False
 
 
 def _resolve_assets_dir():
@@ -134,7 +121,7 @@ def apply_vde_css(extra_css=b""):
 
 
 def enable_rgba(window):
-    """Enable 32-bit RGBA visual so Cairo / CSS translucency renders properly."""
+    """Enable 32-bit RGBA visual so translucency renders properly."""
     screen = window.get_screen()
     if screen:
         visual = screen.get_rgba_visual()

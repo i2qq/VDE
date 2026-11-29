@@ -17,6 +17,7 @@ from gi.repository import Gtk, Gdk, GdkPixbuf, GLib  # noqa: E402
 
 from vde_ui import (  # noqa: E402
     ASSETS_DIR,
+    HAS_GI_CAIRO,
     MicaBackdrop,
     enable_rgba,
     get_primary_geometry,
@@ -26,7 +27,7 @@ from vde_ui import (  # noqa: E402
 
 DESKTOP_CSS = b"""
 window.vde-desktop {
-    background-color: #18181b;
+    background-color: transparent;
 }
 
 button.desktop-icon {
@@ -148,7 +149,8 @@ class DesktopWindow(Gtk.Window):
             if screen:
                 screen.connect("size-changed", lambda *_: self._fit_screen())
 
-        self.connect("draw", self._on_draw_wallpaper)
+        if HAS_GI_CAIRO:
+            self.connect("draw", self._on_draw_wallpaper)
 
         event_box = Gtk.EventBox()
         event_box.set_visible_window(False)

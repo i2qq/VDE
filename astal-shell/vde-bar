@@ -1,5 +1,5 @@
 #!/bin/sh
-# VDE Shell Runner (v2 Unified Daemon with Mica + Instant IPC, plus graceful fallbacks)
+# VDE Shell Runner (v2 Unified Daemon with Layer-Shell LD_PRELOAD + Mica + Instant IPC)
 
 SCRIPT_DIR="$(dirname "$(realpath "$0" 2>/dev/null || readlink -f "$0" 2>/dev/null || echo "$0")")"
 cd "$SCRIPT_DIR" 2>/dev/null || true
@@ -9,12 +9,30 @@ if [ -f "$SCRIPT_DIR/../vde_shell/daemon.py" ]; then
     DAEMON_PY="$SCRIPT_DIR/../vde_shell/daemon.py"
 fi
 
-# 1. Primary: VDE v2 Unified Shell Daemon (Taskbar + Start Menu + Quick Settings + Mica)
+# Official gtk-layer-shell requirement for Python/PyGObject on Wayland:
+# preload libgtk-layer-shell before python3 starts so layer-shell anchors lock properly.
+LAYER_SO=""
+for cand in \
+    /usr/lib/x86_64-linux-gnu/libgtk-layer-shell.so.0 \
+    /usr/lib/aarch64-linux-gnu/libgtk-layer-shell.so.0 \
+    /usr/lib64/libgtk-layer-shell.so.0 \
+    /usr/lib/libgtk-layer-shell.so.0; do
+    if [ -f "$cand" ]; then
+        LAYER_SO="$cand"
+        break
+    fi
+done
+
+# 1. Primary: VDE v2 Unified Shell Daemon (Desktop + Taskbar + Start Menu + Quick Settings)
 if [ -f "$DAEMON_PY" ] && command -v python3 >/dev/null 2>&1; then
     FAIL_COUNT=0
     while [ "$FAIL_COUNT" -lt 3 ]; do
         START_TS=$(date +%s)
-        python3 "$DAEMON_PY" "$@" 2>/tmp/vde_shell.log
+        if [ -n "$LAYER_SO" ]; then
+            LD_PRELOAD="$LAYER_SO" python3 "$DAEMON_PY" "$@" 2>/tmp/vde_shell.log
+        else
+            python3 "$DAEMON_PY" "$@" 2>/tmp/vde_shell.log
+        fi
         EXIT_CODE=$?
         END_TS=$(date +%s)
         ELAPSED=$((END_TS - START_TS))
