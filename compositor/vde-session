@@ -32,6 +32,18 @@ export WLR_RENDERER=${WLR_RENDERER:-gles2}
 export WLR_RENDERER_ALLOW_SOFTWARE=1
 export WLR_NO_HARDWARE_CURSORS=1
 
+# Detect VirtualBox / software VM GPU (avoids vmwgfx gbm_bo_create Permission denied)
+IS_VM=false
+if command -v systemd-detect-virt >/dev/null 2>&1 && systemd-detect-virt --vm >/dev/null 2>&1; then
+    IS_VM=true
+elif grep -qiE "VirtualBox|QEMU|VMware|Bochs" /sys/class/dmi/id/product_name /sys/class/dmi/id/sys_vendor 2>/dev/null; then
+    IS_VM=true
+fi
+if [ "$IS_VM" = true ]; then
+    export LIBGL_ALWAYS_SOFTWARE=1
+    export GALLIUM_DRIVER=llvmpipe
+fi
+
 # 3. Ensure XDG_RUNTIME_DIR is accessible with 0700 permissions
 if [ -z "$XDG_RUNTIME_DIR" ]; then
     export XDG_RUNTIME_DIR="/run/user/$(id -u)"
@@ -105,23 +117,43 @@ case "$CHOSEN" in
     wayfire)
         WF_CFG="$HOME/.config/wayfire.ini"
         [ ! -f "$WF_CFG" ] && WF_CFG="/etc/xdg/wayfire.ini"
-        START_TS=$(date +%s)
-        wayfire -c "$WF_CFG" "${PASS_ARGS[@]}" 2>/tmp/vde_compositor.log
-        EXIT_CODE=$?
-        ELAPSED=$(( $(date +%s) - START_TS ))
-        if [ $EXIT_CODE -ne 0 ] || [ $ELAPSED -lt 2 ]; then
-            echo ">> [VDE] Wayfire GLES2 exited ($EXIT_CODE in ${ELAPSED}s); retrying with software GL..."
+
+        # When nested inside an existing desktop on a VM, prefer X11 backend if DISPLAY is available
+        # to bypass vmwgfx Wayland dmabuf/gbm_bo_create permission errors while keeping full Wayfire blur.
+        if [ "$IS_NESTED" = true ] && [ "$IS_VM" = true ] && [ -n "$DISPLAY" ]; then
+            export WLR_BACKENDS=x11
+        fi
+
+        rm -f /tmp/vde_compositor.log
+        wayfire -c "$WF_CFG" "${PASS_ARGS[@]}" >/tmp/vde_compositor.log 2>&1 &
+        WF_PID=$!
+
+        # Watchdog: check after 2.5s if Wayfire hit a fatal swapchain/GBM error and hung headless
+        sleep 2.5
+        if ! kill -0 "$WF_PID" 2>/dev/null || grep -qE "gbm_bo_create failed|Swapchain for output .* failed" /tmp/vde_compositor.log 2>/dev/null; then
+            kill -TERM "$WF_PID" 2>/dev/null || true
+            wait "$WF_PID" 2>/dev/null || true
+            echo ">> [VDE] Wayfire hit VM GPU/GBM error; retrying with llvmpipe software GL..."
             export LIBGL_ALWAYS_SOFTWARE=1
-            START_TS=$(date +%s)
-            wayfire -c "$WF_CFG" "${PASS_ARGS[@]}" 2>>/tmp/vde_compositor.log
-            EXIT_CODE=$?
-            ELAPSED=$(( $(date +%s) - START_TS ))
-            if { [ $EXIT_CODE -ne 0 ] || [ $ELAPSED -lt 2 ]; } && command -v labwc >/dev/null 2>&1; then
-                echo ">> [VDE] Wayfire unavailable on this GPU/VM (see /tmp/vde_compositor.log); falling back to Labwc..."
-                unset LIBGL_ALWAYS_SOFTWARE
-                export WLR_RENDERER=pixman
-                exec labwc "${PASS_ARGS[@]}"
+            export GALLIUM_DRIVER=llvmpipe
+            [ "$IS_NESTED" = true ] && [ -n "$DISPLAY" ] && export WLR_BACKENDS=x11
+            wayfire -c "$WF_CFG" "${PASS_ARGS[@]}" >>/tmp/vde_compositor.log 2>&1 &
+            WF_PID=$!
+            sleep 2.5
+            if ! kill -0 "$WF_PID" 2>/dev/null || grep -qE "gbm_bo_create failed|Swapchain for output .* failed" /tmp/vde_compositor.log 2>/dev/null; then
+                kill -TERM "$WF_PID" 2>/dev/null || true
+                wait "$WF_PID" 2>/dev/null || true
+                if command -v labwc >/dev/null 2>&1; then
+                    echo ">> [VDE] Falling back to Labwc Pixman renderer (see /tmp/vde_compositor.log)..."
+                    unset WLR_BACKENDS LIBGL_ALWAYS_SOFTWARE GALLIUM_DRIVER
+                    export WLR_RENDERER=pixman
+                    exec labwc "${PASS_ARGS[@]}"
+                fi
+            else
+                wait "$WF_PID"
             fi
+        else
+            wait "$WF_PID"
         fi
         ;;
     hyprland)
