@@ -269,6 +269,7 @@ CORE_COMPONENTS=(
     "vde_ui/mica.py"
     "vde_ui/anim.py"
     "vde_shell/daemon.py"
+    "vde_shell/desktop.py"
     "vde_shell/ctl.py"
     "apps/crossings/crossings_gui.py"
     "apps/crosspad/crosspad.py"

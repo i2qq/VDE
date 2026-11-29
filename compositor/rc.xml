@@ -40,6 +40,7 @@
 
   <windowRules>
     <!-- Prevent layer-shell and VDE popups from displaying titlebars -->
+    <windowRule identifier="vde-desktop" serverDecoration="no" />
     <windowRule identifier="vde-bar" serverDecoration="no" />
     <windowRule identifier="vde-taskbar" serverDecoration="no" />
     <windowRule identifier="vde-launcher" serverDecoration="no" />

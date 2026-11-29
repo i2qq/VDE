@@ -41,6 +41,7 @@ from vde_ui import (  # noqa: E402
     load_icon,
     setup_layer_shell,
 )
+from vde_shell.desktop import DESKTOP_CSS, DesktopWindow  # noqa: E402
 
 SOCKET_PATH = os.path.expanduser("~/.cache/vde/shell.sock")
 TASKBAR_HEIGHT = 48
@@ -704,7 +705,8 @@ class TaskbarWindow(Gtk.Window):
 
 class VDEShellDaemon:
     def __init__(self):
-        apply_vde_css(SHELL_CSS)
+        apply_vde_css(SHELL_CSS + DESKTOP_CSS)
+        self.desktop = DesktopWindow(self)
         self.taskbar = TaskbarWindow(self)
         self.startmenu = StartMenuOverlay(self)
         self.quicksettings = QuickSettingsOverlay(self)
@@ -734,8 +736,10 @@ class VDEShellDaemon:
             elif cmd == "toggle-quicksettings":
                 self.toggle_quicksettings()
             elif cmd == "reload-mica":
-                MicaBackdrop.shared().invalidate()
+                self.desktop.invalidate_wallpaper()
                 self.taskbar.queue_draw()
+            elif cmd == "refresh-desktop":
+                self.desktop.refresh_icons(force=True)
             elif cmd == "quit":
                 self.shutdown()
         except OSError:
@@ -757,6 +761,7 @@ class VDEShellDaemon:
             self.quicksettings.show_animated()
 
     def run(self):
+        self.desktop.show_all()
         self.taskbar.show_all()
         Gtk.main()
 
