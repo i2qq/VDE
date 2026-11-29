@@ -44,15 +44,15 @@ pgrep -x wireplumber >/dev/null 2>&1 || (command -v wireplumber >/dev/null 2>&1 
 # Wait 1.2s for compositor Wayland socket & layer-shell protocol to settle
 sleep 1.2
 
-# 6. Taskbar & Unified Shell (VDE v2 Mica Shell Daemon)
-if ! pgrep -f "vde_shell/daemon|vde-bar|vde_taskbar|waybar" >/dev/null 2>&1; then
-    if [ -x "/usr/local/bin/vde-bar" ]; then
-        /usr/local/bin/vde-bar &
-    elif [ -x "$VDE_DIR/../astal-shell/vde-bar" ]; then
-        "$VDE_DIR/../astal-shell/vde-bar" &
-    elif [ -f "/usr/share/vde/astal-shell/vde_taskbar.py" ]; then
-        python3 /usr/share/vde/astal-shell/vde_taskbar.py &
-    elif command -v waybar >/dev/null 2>&1; then
-        waybar -c /usr/share/vde/astal-shell/waybar_config.jsonc -s /usr/share/vde/astal-shell/waybar_style.css &
-    fi
+# 6. Taskbar & Unified Shell (VDE v2 Mica Shell Daemon — always fresh per session)
+pkill -9 -f "vde_shell/daemon|vde-bar|vde_taskbar|waybar" 2>/dev/null || true
+rm -f "$HOME/.cache/vde/shell.sock" 2>/dev/null || true
+if [ -x "/usr/local/bin/vde-bar" ]; then
+    /usr/local/bin/vde-bar &
+elif [ -x "$VDE_DIR/../astal-shell/vde-bar" ]; then
+    "$VDE_DIR/../astal-shell/vde-bar" &
+elif [ -f "/usr/share/vde/vde_shell/daemon.py" ]; then
+    python3 /usr/share/vde/vde_shell/daemon.py &
+elif command -v waybar >/dev/null 2>&1; then
+    waybar -c /usr/share/vde/astal-shell/waybar_config.jsonc -s /usr/share/vde/astal-shell/waybar_style.css &
 fi
