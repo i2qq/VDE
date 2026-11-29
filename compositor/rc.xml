@@ -41,7 +41,9 @@
   <windowRules>
     <!-- Prevent layer-shell and VDE popups from displaying titlebars -->
     <windowRule identifier="vde-bar" serverDecoration="no" />
+    <windowRule identifier="vde-taskbar" serverDecoration="no" />
     <windowRule identifier="vde-launcher" serverDecoration="no" />
+    <windowRule identifier="vde-startmenu" serverDecoration="no" />
     <windowRule identifier="vde-quicksettings" serverDecoration="no" />
     <windowRule identifier="waybar" serverDecoration="no" />
   </windowRules>
@@ -107,17 +109,18 @@
     <!-- VDE Shell Integration (Start & Apps)           -->
     <!-- ============================================== -->
     <!-- Super / Super + Space / Super_L / Super_R: Toggle Start Menu Launcher -->
+    <!-- onRelease="yes" prevents Super_L/R from swallowing Win+Key combos -->
     <keybind key="W-space">
       <action name="Execute">
         <command>/usr/local/bin/vde-launcher</command>
       </action>
     </keybind>
-    <keybind key="Super_L">
+    <keybind key="Super_L" onRelease="yes">
       <action name="Execute">
         <command>/usr/local/bin/vde-launcher</command>
       </action>
     </keybind>
-    <keybind key="Super_R">
+    <keybind key="Super_R" onRelease="yes">
       <action name="Execute">
         <command>/usr/local/bin/vde-launcher</command>
       </action>
@@ -244,7 +247,9 @@
         <action name="ShowMenu"><menu>root-menu</menu></action>
       </mousebind>
       <mousebind button="Middle" action="Press">
-        <action name="Execute" command="/usr/local/bin/crossminal" />
+        <action name="Execute">
+          <command>/usr/local/bin/crossminal</command>
+        </action>
       </mousebind>
     </context>
     <!-- Window dragging with Super + Left Click -->

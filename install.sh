@@ -544,9 +544,10 @@ fi
 
 # 8. Deploy Labwc & Foot Configurations
 echo -e "${C_CYAN}>> [3/5] Configuring Labwc compositor & Foot terminal...${C_RESET}"
-mkdir -p /etc/xdg/labwc
+mkdir -p /etc/xdg/labwc /usr/share/themes/VDE-Dark/openbox-3
 cp -f "$SRC_DIR/compositor/rc.xml" /etc/xdg/labwc/rc.xml
-cp -f "$SRC_DIR/compositor/themerc" /etc/xdg/labwc/themerc
+cp -f "$SRC_DIR/compositor/themerc" /usr/share/themes/VDE-Dark/openbox-3/themerc
+cp -f "$SRC_DIR/compositor/themerc" /etc/xdg/labwc/themerc-override
 cp -f "$SRC_DIR/compositor/environment" /etc/xdg/labwc/environment
 cp -f "$SRC_DIR/compositor/autostart" /etc/xdg/labwc/autostart
 cp -f "$SRC_DIR/compositor/menu.xml" /etc/xdg/labwc/menu.xml 2>/dev/null || true
@@ -558,7 +559,7 @@ mkdir -p /etc/gtk-3.0
 cat << 'EOF' > /etc/gtk-3.0/settings.ini
 [Settings]
 gtk-theme-name = Adwaita-dark
-gtk-icon-theme-name = hicolor
+gtk-icon-theme-name = Adwaita
 gtk-font-name = Segoe UI Variable Text 10
 gtk-application-prefer-dark-theme = true
 gtk-decoration-layout = :minimize,maximize,close

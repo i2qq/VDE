@@ -15,20 +15,33 @@ border.width: 1
 window.active.border.color: #3f3f46
 window.inactive.border.color: #27272a
 
-# Corner rounding & metrics (Windows 11 geometry)
-cornerRadius: 10
-titleHeight: 34
-
-# Window Control Buttons (Right aligned: Minimize, Maximize, Close)
-# Openbox/Labwc format: [N] icon, [L] title, [I] iconify, [M] maximize, [C] close
+# Window Control Buttons
+window.active.button.unpressed.image.color: #d4d4d8
+window.inactive.button.unpressed.image.color: #71717a
 window.button.width: 44
 window.button.hover.bg.color: #2d2d34
 window.button.close.hover.bg.color: #c42b1c
 window.button.pressed.bg.color: #252528
 
+# Right-Click Desktop Menu (Fluent Dark Mica)
+menu.width.min: 220
+menu.width.max: 320
+menu.border.width: 1
+menu.border.color: #3f3f46
+menu.items.bg.color: #1c1c22
+menu.items.text.color: #f4f4f5
+menu.items.active.bg.color: #0284c7
+menu.items.active.text.color: #ffffff
+menu.separator.width: 1
+menu.separator.padding.width: 8
+menu.separator.padding.height: 4
+menu.separator.color: #3f3f46
+menu.title.bg.color: #27272a
+menu.title.text.color: #38bdf8
+menu.title.text.justify: left
+
 # Drop shadows (Soft Ambient Mica Shadow)
-dropShadows: true
-shadow.offset.x: 0
-shadow.offset.y: 6
-shadow.blur.radius: 16
-shadow.color: #00000088
+window.active.shadow.size: 24
+window.active.shadow.color: #00000088
+window.inactive.shadow.size: 16
+window.inactive.shadow.color: #00000055

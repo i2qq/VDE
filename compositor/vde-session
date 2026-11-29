@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
-# VDE Standalone Session Initializer
-# Unsets remote display handles, initializes seat, launches Labwc on direct DRM/KMS hardware
+# VDE Standalone & Nested Session Initializer
+# Safely detects Linux TTY (direct DRM/KMS) vs active desktop (nested window)
 
-# 1. Unset any remote displays to force direct DRM hardware initialization
-unset WAYLAND_DISPLAY
-unset DISPLAY
+FORCE_DRM=false
+PASS_ARGS=()
+for arg in "$@"; do
+    if [ "$arg" = "--force-drm" ]; then
+        FORCE_DRM=true
+    else
+        PASS_ARGS+=("$arg")
+    fi
+done
 
-# 2. Desktop Environment Variables
+# 1. Desktop Environment Variables
 export XDG_CURRENT_DESKTOP=VDE
 export XDG_SESSION_DESKTOP=VDE
 export XDG_SESSION_TYPE=wayland
@@ -14,12 +20,12 @@ export QT_QPA_PLATFORM="wayland;xcb"
 export GDK_BACKEND="wayland,x11"
 export MOZ_ENABLE_WAYLAND=1
 
-# 3. Universal Rendering Options across hardware & VMs
+# 2. Universal Rendering Options across hardware & VMs
 export WLR_RENDERER=${WLR_RENDERER:-gles2}
 export WLR_RENDERER_ALLOW_SOFTWARE=1
 export WLR_NO_HARDWARE_CURSORS=1
 
-# 4. Ensure XDG_RUNTIME_DIR is accessible with 0700 permissions
+# 3. Ensure XDG_RUNTIME_DIR is accessible with 0700 permissions
 if [ -z "$XDG_RUNTIME_DIR" ]; then
     export XDG_RUNTIME_DIR="/run/user/$(id -u)"
     if [ ! -d "$XDG_RUNTIME_DIR" ]; then
@@ -28,36 +34,46 @@ if [ -z "$XDG_RUNTIME_DIR" ]; then
     fi
 fi
 
-# 5. User D-Bus Session
+# 4. User D-Bus Session
 if [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
     if command -v dbus-launch >/dev/null 2>&1; then
-        eval $(dbus-launch --sh-syntax --exit-with-session 2>/dev/null || true)
+        eval "$(dbus-launch --sh-syntax --exit-with-session 2>/dev/null || true)"
     fi
 fi
 
-# 6. Release DRM KMS connector from GDM and zombie display servers
-systemctl stop gdm gdm3 lightdm sddm 2>/dev/null || true
-pkill -9 -f gdm 2>/dev/null || true
-pkill -9 -f gnome-shell 2>/dev/null || true
-pkill -9 -f mutter 2>/dev/null || true
-pkill -9 -f Xwayland 2>/dev/null || true
-sleep 1
+# 5. Detect whether we are inside an existing graphical session or on a raw Linux TTY
+IS_NESTED=false
+if [ "$FORCE_DRM" = false ] && { [ -n "$WAYLAND_DISPLAY" ] || [ -n "$DISPLAY" ]; }; then
+    IS_NESTED=true
+else
+    unset WAYLAND_DISPLAY
+    unset DISPLAY
+    # Only stop display managers when running as root on a TTY (never trigger Polkit prompts)
+    if [ "$(id -u)" -eq 0 ] && command -v systemctl >/dev/null 2>&1; then
+        systemctl --no-ask-password stop gdm gdm3 lightdm sddm 2>/dev/null || true
+    fi
+fi
 
 echo "=========================================================="
 echo " Starting Victorious Desktop Environment (VDE)..."
+if [ "$IS_NESTED" = true ]; then
+    echo " Mode: Nested Window (pass --force-drm on a TTY for bare DRM)"
+else
+    echo " Mode: Standalone Direct DRM/KMS"
+fi
 echo " Compositor: Labwc (wlroots layer-shell)"
 echo " Shell: Windhawk Taskbar & Windows 11 Start Menu"
 echo " Settings: Crossings Hub"
 echo " Applications: VDE Fluent Suite"
 echo "=========================================================="
 
-# 7. Launch Labwc Compositor
-labwc "$@"
+# 6. Launch Labwc Compositor
+labwc "${PASS_ARGS[@]}"
 EXIT_CODE=$?
 
 # If GLES2 hardware rendering exited with error, fallback to Pixman software renderer
 if [ $EXIT_CODE -ne 0 ]; then
     echo ">> [VDE] GLES2 renderer exited with code $EXIT_CODE. Retrying with Pixman software renderer..."
     export WLR_RENDERER=pixman
-    exec labwc "$@"
+    exec labwc "${PASS_ARGS[@]}"
 fi

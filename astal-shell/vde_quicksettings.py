@@ -7,6 +7,7 @@ Zero Telemetry • Sub-12MB RAM • 1-to-1 Windows 11 Action Center
 
 import os
 import sys
+import signal
 import subprocess
 import time
 
@@ -16,8 +17,15 @@ try:
     gi.require_version('Gdk', '3.0')
     from gi.repository import Gtk, Gdk, GLib
     HAS_GTK = True
+    try:
+        gi.require_version('GtkLayerShell', '0.1')
+        from gi.repository import GtkLayerShell
+        HAS_LAYER_SHELL = True
+    except Exception:
+        HAS_LAYER_SHELL = False
 except Exception:
     HAS_GTK = False
+    HAS_LAYER_SHELL = False
 
 PID_FILE = os.path.expanduser("~/.cache/vde-quicksettings.pid")
 
@@ -123,15 +131,35 @@ class QuickSettingsWindow(Gtk.Window):
         self.set_keep_above(True)
         self.get_style_context().add_class("quick-settings")
 
-        # Position at bottom-right above taskbar
-        screen = Gdk.Screen.get_default()
+        # Enable RGBA visual for translucent acrylic surface
+        screen = self.get_screen()
         if screen:
-            geom = screen.get_monitor_geometry(screen.get_primary_monitor())
-            win_w = 360
-            win_h = 480
-            pos_x = geom.x + geom.width - win_w - 12
-            pos_y = geom.y + geom.height - win_h - 56
-            self.move(pos_x, pos_y)
+            visual = screen.get_rgba_visual()
+            if visual:
+                self.set_visual(visual)
+                self.set_app_paintable(True)
+
+        # Position at bottom-right above taskbar
+        if HAS_LAYER_SHELL:
+            try:
+                GtkLayerShell.init_for_window(self)
+                GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
+                GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.ON_DEMAND)
+                GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.BOTTOM, True)
+                GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.RIGHT, True)
+                GtkLayerShell.set_margin(self, GtkLayerShell.Edge.BOTTOM, 56)
+                GtkLayerShell.set_margin(self, GtkLayerShell.Edge.RIGHT, 12)
+            except Exception:
+                pass
+        else:
+            screen = Gdk.Screen.get_default()
+            if screen:
+                geom = screen.get_monitor_geometry(screen.get_primary_monitor())
+                win_w = 360
+                win_h = 480
+                pos_x = geom.x + geom.width - win_w - 12
+                pos_y = geom.y + geom.height - win_h - 56
+                self.move(pos_x, pos_y)
 
         main_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         main_box.set_margin_top(14)
@@ -285,6 +313,20 @@ def main():
 
     with open(PID_FILE, "w") as f:
         f.write(str(os.getpid()))
+
+    def _on_term(*_args):
+        try:
+            if os.path.exists(PID_FILE):
+                os.remove(PID_FILE)
+        except Exception:
+            pass
+        Gtk.main_quit()
+
+    signal.signal(signal.SIGTERM, _on_term)
+    signal.signal(signal.SIGINT, _on_term)
+
+    GLib.set_prgname("vde-quicksettings")
+    GLib.set_application_name("Quick Settings")
 
     style_provider = Gtk.CssProvider()
     style_provider.load_from_data(CSS)

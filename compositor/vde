@@ -1,18 +1,10 @@
 #!/usr/bin/env bash
 # VDE Direct Command Entrypoint
-# Initializes standalone VDE session on direct DRM/KMS hardware
+# Delegates cleanly to vde-session without duplicate display-manager teardown
 
-# Unset remote display variables to prevent nested-window execution
-unset WAYLAND_DISPLAY
-unset DISPLAY
+if [ -x "/usr/local/bin/vde-session" ]; then
+    exec /usr/local/bin/vde-session "$@"
+fi
 
-# Force release DRM KMS from GDM and background display managers
-systemctl stop gdm gdm3 lightdm sddm 2>/dev/null || true
-pkill -9 -f gdm 2>/dev/null || true
-pkill -9 -f gnome-shell 2>/dev/null || true
-pkill -9 -f mutter 2>/dev/null || true
-pkill -9 -f Xwayland 2>/dev/null || true
-sleep 1
-
-# Launch clean standalone session
-exec /usr/local/bin/vde-session "$@"
+SCRIPT_DIR="$(dirname "$(realpath "$0" 2>/dev/null || readlink -f "$0" 2>/dev/null || echo "$0")")"
+exec "$SCRIPT_DIR/vde-session" "$@"

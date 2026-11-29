@@ -21,14 +21,27 @@ fi
 
 # 1. Native VDE Python GTK3 Taskbar (Priority: Zero-dependency, 100% reliable)
 if [ -f "$TASKBAR_PY" ] && command -v python3 >/dev/null 2>&1; then
-    while true; do
+    FAIL_COUNT=0
+    while [ "$FAIL_COUNT" -lt 3 ]; do
+        START_TS=$(date +%s)
         python3 "$TASKBAR_PY" "$@" 2>/tmp/vde_taskbar.log
         EXIT_CODE=$?
-        [ $EXIT_CODE -eq 0 ] && sleep 1
+        END_TS=$(date +%s)
+        ELAPSED=$((END_TS - START_TS))
+        if [ "$EXIT_CODE" -eq 0 ] && [ "$ELAPSED" -ge 3 ]; then
+            FAIL_COUNT=0
+        elif [ "$EXIT_CODE" -ne 0 ] && [ "$ELAPSED" -lt 3 ]; then
+            FAIL_COUNT=$((FAIL_COUNT + 1))
+        else
+            FAIL_COUNT=0
+        fi
         sleep 1
     done
+    echo "[VDE Shell] Native taskbar exited repeatedly; falling back to waybar..." >> /tmp/vde_taskbar.log
+fi
+
 # 2. Waybar Engine Fallback
-elif command -v waybar >/dev/null 2>&1; then
+if command -v waybar >/dev/null 2>&1; then
     while true; do
         if [ -f "$CONFIG_FILE" ]; then
             waybar -c "$CONFIG_FILE" -s "$STYLE_FILE" "$@" 2>/tmp/waybar.log || \
@@ -38,7 +51,7 @@ elif command -v waybar >/dev/null 2>&1; then
         else
             waybar "$@"
         fi
-        sleep 1
+        sleep 2
     done
 # 3. Astal / AGS Engine Fallback
 elif command -v ags >/dev/null 2>&1; then

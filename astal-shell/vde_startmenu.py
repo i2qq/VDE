@@ -7,6 +7,7 @@ Zero Telemetry • Sub-15MB RAM • 1-to-1 Windows 11 Layout
 
 import os
 import sys
+import signal
 import subprocess
 import pwd
 import getpass
@@ -15,10 +16,18 @@ try:
     import gi
     gi.require_version('Gtk', '3.0')
     gi.require_version('Gdk', '3.0')
-    from gi.repository import Gtk, Gdk, GLib, Gio
+    gi.require_version('GdkPixbuf', '2.0')
+    from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Gio
     HAS_GTK = True
+    try:
+        gi.require_version('GtkLayerShell', '0.1')
+        from gi.repository import GtkLayerShell
+        HAS_LAYER_SHELL = True
+    except Exception:
+        HAS_LAYER_SHELL = False
 except Exception:
     HAS_GTK = False
+    HAS_LAYER_SHELL = False
 
 # Lock file for single-instance toggle
 PID_FILE = os.path.expanduser("~/.cache/vde-startmenu.pid")
@@ -295,15 +304,33 @@ class StartMenuWindow(Gtk.Window):
         self.set_keep_above(True)
         self.get_style_context().add_class("start-menu")
 
-        # Position window centered at bottom, above taskbar
-        screen = Gdk.Screen.get_default()
+        # Enable RGBA visual for translucent acrylic surface
+        screen = self.get_screen()
         if screen:
-            geom = screen.get_monitor_geometry(screen.get_primary_monitor())
-            win_w = 580
-            win_h = 590
-            pos_x = geom.x + (geom.width - win_w) // 2
-            pos_y = geom.y + geom.height - win_h - 56  # 56px taskbar height + margin
-            self.move(pos_x, pos_y)
+            visual = screen.get_rgba_visual()
+            if visual:
+                self.set_visual(visual)
+                self.set_app_paintable(True)
+
+        # Position window centered at bottom, above taskbar
+        if HAS_LAYER_SHELL:
+            try:
+                GtkLayerShell.init_for_window(self)
+                GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
+                GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.ON_DEMAND)
+                GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.BOTTOM, True)
+                GtkLayerShell.set_margin(self, GtkLayerShell.Edge.BOTTOM, 56)
+            except Exception:
+                pass
+        else:
+            screen = Gdk.Screen.get_default()
+            if screen:
+                geom = screen.get_monitor_geometry(screen.get_primary_monitor())
+                win_w = 580
+                win_h = 590
+                pos_x = geom.x + (geom.width - win_w) // 2
+                pos_y = geom.y + geom.height - win_h - 56  # 56px taskbar height + margin
+                self.move(pos_x, pos_y)
 
         # Main Box
         main_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
@@ -439,14 +466,18 @@ class StartMenuWindow(Gtk.Window):
         icon_theme = Gtk.IconTheme.get_default()
         icon_path = f"/usr/share/vde/assets/icons/glm/{app['name'].lower()}.svg"
         
+        img = None
         if os.path.exists(icon_path):
-            img = Gtk.Image.new_from_file(icon_path)
-            img.set_pixel_size(36)
-        elif icon_theme.has_icon(app["icon"]):
-            img = Gtk.Image.new_from_icon_name(app["icon"], Gtk.IconSize.DND)
-            img.set_pixel_size(36)
-        else:
-            img = Gtk.Image.new_from_icon_name("application-x-executable", Gtk.IconSize.DND)
+            try:
+                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(icon_path, 36, 36, True)
+                img = Gtk.Image.new_from_pixbuf(pixbuf)
+            except Exception:
+                img = None
+        if img is None:
+            if icon_theme and icon_theme.has_icon(app["icon"]):
+                img = Gtk.Image.new_from_icon_name(app["icon"], Gtk.IconSize.DND)
+            else:
+                img = Gtk.Image.new_from_icon_name("application-x-executable", Gtk.IconSize.DND)
             img.set_pixel_size(36)
 
         lbl = Gtk.Label(label=app["label"])
@@ -467,10 +498,14 @@ class StartMenuWindow(Gtk.Window):
         
         box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         icon_path = f"/usr/share/vde/assets/icons/glm/{item['name'].split()[0].lower()}.svg"
+        img = None
         if os.path.exists(icon_path):
-            img = Gtk.Image.new_from_file(icon_path)
-            img.set_pixel_size(28)
-        else:
+            try:
+                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(icon_path, 28, 28, True)
+                img = Gtk.Image.new_from_pixbuf(pixbuf)
+            except Exception:
+                img = None
+        if img is None:
             img = Gtk.Image.new_from_icon_name(item["icon"], Gtk.IconSize.LARGE_TOOLBAR)
             img.set_pixel_size(28)
 
@@ -563,6 +598,17 @@ def main():
 
     with open(PID_FILE, "w") as f:
         f.write(str(os.getpid()))
+
+    def _on_term(*_args):
+        try:
+            if os.path.exists(PID_FILE):
+                os.remove(PID_FILE)
+        except Exception:
+            pass
+        Gtk.main_quit()
+
+    signal.signal(signal.SIGTERM, _on_term)
+    signal.signal(signal.SIGINT, _on_term)
 
     # Apply CSS
     style_provider = Gtk.CssProvider()

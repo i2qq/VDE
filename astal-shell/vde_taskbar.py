@@ -7,7 +7,7 @@ Zero External Dependencies • Universal Wayland Layer-Shell & X11 Dock Support
 
 import os
 import sys
-import time
+import signal
 import subprocess
 import shutil
 import glob
@@ -17,7 +17,8 @@ try:
     import gi
     gi.require_version('Gtk', '3.0')
     gi.require_version('Gdk', '3.0')
-    from gi.repository import Gtk, Gdk, GLib, Gio
+    gi.require_version('GdkPixbuf', '2.0')
+    from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Gio
     HAS_GTK = True
     try:
         gi.require_version('GtkLayerShell', '0.1')
@@ -34,7 +35,7 @@ TASKBAR_HEIGHT = 48
 
 CSS = b"""
 * {
-    font-family: 'Segoe UI Variable Text', 'Inter', 'Cantarell', -apple-system, sans-serif;
+    font-family: 'Segoe UI Variable Text', 'Inter', 'Cantarell', sans-serif;
     color: #f4f4f5;
     -gtk-icon-style: regular;
 }
@@ -52,7 +53,9 @@ window.vde-taskbar {
 /* ------------------------------------------------------------- */
 /* Brand Pill & Action Buttons                                   */
 /* ------------------------------------------------------------- */
-.vde-pill-btn {
+button.vde-pill-btn {
+    min-width: 0;
+    min-height: 0;
     background: rgba(255, 255, 255, 0.04);
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 16px;
@@ -61,7 +64,7 @@ window.vde-taskbar {
     transition: all 0.2s ease;
 }
 
-.vde-pill-btn:hover {
+button.vde-pill-btn:hover {
     background: rgba(56, 189, 248, 0.12);
     border-color: rgba(56, 189, 248, 0.35);
 }
@@ -73,7 +76,9 @@ window.vde-taskbar {
     letter-spacing: 1.2px;
 }
 
-.icon-btn {
+button.icon-btn {
+    min-width: 0;
+    min-height: 0;
     background: transparent;
     border: 1px solid transparent;
     border-radius: 6px;
@@ -82,19 +87,21 @@ window.vde-taskbar {
     transition: all 0.15s ease;
 }
 
-.icon-btn:hover {
+button.icon-btn:hover {
     background: rgba(255, 255, 255, 0.08);
     border-color: rgba(255, 255, 255, 0.12);
 }
 
-.icon-btn:active {
+button.icon-btn:active {
     background: rgba(255, 255, 255, 0.05);
 }
 
 /* ------------------------------------------------------------- */
 /* Centered App Launchers & Windhawk Indicators                  */
 /* ------------------------------------------------------------- */
-.start-btn {
+button.start-btn {
+    min-width: 0;
+    min-height: 0;
     background: transparent;
     border: 1px solid transparent;
     border-radius: 6px;
@@ -103,17 +110,19 @@ window.vde-taskbar {
     transition: all 0.2s ease;
 }
 
-.start-btn:hover {
+button.start-btn:hover {
     background: rgba(56, 189, 248, 0.15);
     border-color: rgba(56, 189, 248, 0.30);
     box-shadow: 0 0 12px rgba(56, 189, 248, 0.25);
 }
 
-.start-btn:active {
+button.start-btn:active {
     background: rgba(56, 189, 248, 0.25);
 }
 
-.task-item-btn {
+button.task-item-btn {
+    min-width: 0;
+    min-height: 0;
     background: transparent;
     border: 1px solid transparent;
     border-radius: 6px;
@@ -122,19 +131,18 @@ window.vde-taskbar {
     transition: all 0.15s ease;
 }
 
-.task-item-btn:hover {
+button.task-item-btn:hover {
     background: rgba(255, 255, 255, 0.09);
     border-color: rgba(255, 255, 255, 0.12);
 }
 
-.task-item-btn:active {
+button.task-item-btn:active {
     background: rgba(255, 255, 255, 0.05);
 }
 
 /* Windhawk Active Indicator Pill */
 .indicator-pill {
     min-height: 3px;
-    max-height: 3px;
     border-radius: 2px;
     margin-top: 1px;
 }
@@ -153,7 +161,9 @@ window.vde-taskbar {
 /* ------------------------------------------------------------- */
 /* Right Zone: System Tray, Quick Settings Pill & Clock          */
 /* ------------------------------------------------------------- */
-.qs-pill {
+button.qs-pill {
+    min-width: 0;
+    min-height: 0;
     background: transparent;
     border: 1px solid transparent;
     border-radius: 6px;
@@ -162,12 +172,14 @@ window.vde-taskbar {
     transition: all 0.15s ease;
 }
 
-.qs-pill:hover {
+button.qs-pill:hover {
     background: rgba(255, 255, 255, 0.08);
     border-color: rgba(255, 255, 255, 0.12);
 }
 
-.clock-btn {
+button.clock-btn {
+    min-width: 0;
+    min-height: 0;
     background: transparent;
     border: 1px solid transparent;
     border-radius: 6px;
@@ -176,7 +188,7 @@ window.vde-taskbar {
     transition: all 0.15s ease;
 }
 
-.clock-btn:hover {
+button.clock-btn:hover {
     background: rgba(255, 255, 255, 0.08);
     border-color: rgba(255, 255, 255, 0.12);
 }
@@ -192,9 +204,10 @@ window.vde-taskbar {
     color: #a1a1aa;
 }
 
-.show-desktop-strip {
+button.show-desktop-strip {
     min-width: 4px;
-    max-width: 4px;
+    min-height: 28px;
+    padding: 0;
     margin: 6px 1px 6px 4px;
     background: rgba(255, 255, 255, 0.15);
     border-radius: 2px;
@@ -202,7 +215,7 @@ window.vde-taskbar {
     transition: all 0.2s ease;
 }
 
-.show-desktop-strip:hover {
+button.show-desktop-strip:hover {
     background: #38bdf8;
     box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
 }
@@ -267,6 +280,35 @@ PINNED_APPS = [
     }
 ]
 
+
+def load_scaled_icon(path, pixel_size):
+    """Safely load and scale SVG/PNG assets without blowing up GTK3 layout."""
+    try:
+        pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, pixel_size, pixel_size, True)
+        return Gtk.Image.new_from_pixbuf(pixbuf)
+    except Exception:
+        return None
+
+
+def get_running_cmdlines():
+    """Zero-subprocess scan of /proc/*/cmdline to detect running VDE apps."""
+    chunks = []
+    try:
+        for entry in os.listdir("/proc"):
+            if not entry.isdigit():
+                continue
+            try:
+                with open(f"/proc/{entry}/cmdline", "rb") as f:
+                    data = f.read(256)
+                if data:
+                    chunks.append(data.replace(b"\x00", b" ").decode("utf-8", errors="ignore"))
+            except OSError:
+                continue
+    except OSError:
+        return ""
+    return "\n".join(chunks)
+
+
 class VDETaskbarWindow(Gtk.Window):
     def __init__(self):
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
@@ -278,6 +320,14 @@ class VDETaskbarWindow(Gtk.Window):
         self.set_skip_pager_hint(True)
         self.set_keep_above(True)
         self.get_style_context().add_class("vde-taskbar")
+
+        # Enable RGBA visual for real acrylic translucency
+        screen = self.get_screen()
+        if screen:
+            visual = screen.get_rgba_visual()
+            if visual:
+                self.set_visual(visual)
+                self.set_app_paintable(True)
 
         self.assets_dir = "/usr/share/vde/assets"
         if not os.path.isdir(self.assets_dir):
@@ -347,7 +397,7 @@ class VDETaskbarWindow(Gtk.Window):
             self.move(geom.x, geom.y + geom.height - TASKBAR_HEIGHT)
 
     def get_asset_icon(self, icon_name, fallback_name=None, pixel_size=20):
-        # 1. Check local assets/icons
+        # 1. Check local assets/icons (always scaled via GdkPixbuf)
         candidates = [
             os.path.join(self.assets_dir, "icons", f"{icon_name}.svg"),
             os.path.join(self.assets_dir, "icons", f"{icon_name}-dark.svg"),
@@ -359,18 +409,18 @@ class VDETaskbarWindow(Gtk.Window):
 
         for path in candidates:
             if os.path.exists(path):
-                img = Gtk.Image.new_from_file(path)
-                img.set_pixel_size(pixel_size)
-                return img
+                img = load_scaled_icon(path, pixel_size)
+                if img:
+                    return img
 
         # 2. GTK System Icon Theme
         theme = Gtk.IconTheme.get_default()
-        if theme.has_icon(icon_name):
+        if theme and theme.has_icon(icon_name):
             img = Gtk.Image.new_from_icon_name(icon_name, Gtk.IconSize.LARGE_TOOLBAR)
             img.set_pixel_size(pixel_size)
             return img
 
-        if fallback_name and theme.has_icon(fallback_name):
+        if fallback_name and theme and theme.has_icon(fallback_name):
             img = Gtk.Image.new_from_icon_name(fallback_name, Gtk.IconSize.LARGE_TOOLBAR)
             img.set_pixel_size(pixel_size)
             return img
@@ -409,7 +459,7 @@ class VDETaskbarWindow(Gtk.Window):
         dock = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=3)
         dock.set_valign(Gtk.Align.CENTER)
 
-        # 1. Start Button (Windows 11 Logo)
+        # 1. Start Button (VDE Logo)
         start_btn = Gtk.Button()
         start_btn.get_style_context().add_class("start-btn")
         start_img = self.get_asset_icon("vde", "start-here", 22)
@@ -423,16 +473,13 @@ class VDETaskbarWindow(Gtk.Window):
         search_btn.get_style_context().add_class("start-btn")
         search_img = self.get_asset_icon("search", "system-search", 18)
         search_btn.add(search_img)
-        search_btn.set_tooltip_text("Search (Win+S)")
+        search_btn.set_tooltip_text("Search (Win+Space)")
         search_btn.connect("clicked", lambda b: self.spawn_cmd("/usr/local/bin/vde-launcher"))
         dock.pack_start(search_btn, False, False, 0)
 
         # 3. Pinned App Launchers with Indicator Pills
         self.app_indicators = {}
         for app in PINNED_APPS:
-            app_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-            app_box.set_valign(Gtk.Align.CENTER)
-
             btn = Gtk.Button()
             btn.get_style_context().add_class("task-item-btn")
             btn.set_tooltip_text(app["name"])
@@ -443,6 +490,7 @@ class VDETaskbarWindow(Gtk.Window):
 
             # Indicator line underneath
             indicator = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+            indicator.set_size_request(16, 3)
             indicator.get_style_context().add_class("indicator-pill")
             indicator.get_style_context().add_class("idle")
             indicator.set_halign(Gtk.Align.CENTER)
@@ -511,6 +559,7 @@ class VDETaskbarWindow(Gtk.Window):
 
         # Show Desktop Strip (Extreme Right Edge)
         peek_btn = Gtk.Button()
+        peek_btn.set_size_request(4, 28)
         peek_btn.get_style_context().add_class("show-desktop-strip")
         peek_btn.set_tooltip_text("Show Desktop")
         peek_btn.connect("clicked", lambda b: self.toggle_show_desktop())
@@ -544,7 +593,11 @@ class VDETaskbarWindow(Gtk.Window):
 
         # 2. Volume Check
         try:
-            vol_out = subprocess.check_output(["pactl", "get-sink-volume", "@DEFAULT_SINK@"], stderr=subprocess.DEVNULL).decode()
+            vol_out = subprocess.check_output(
+                ["pactl", "get-sink-volume", "@DEFAULT_SINK@"],
+                stderr=subprocess.DEVNULL,
+                timeout=1,
+            ).decode()
             if "/" in vol_out:
                 pct = int(vol_out.split("/")[1].strip().replace("%", ""))
                 self.vol_icon.set_text("🔇" if pct == 0 else "🔊")
@@ -569,14 +622,9 @@ class VDETaskbarWindow(Gtk.Window):
         return True
 
     def update_running_indicators(self):
-        # Scan active process names to toggle the Windhawk indicator pill
-        try:
-            active_pids = subprocess.check_output(["pgrep", "-a", "python3"], stderr=subprocess.DEVNULL).decode()
-        except Exception:
-            active_pids = ""
-
+        active_cmdlines = get_running_cmdlines()
         for app_id, (indicator, pattern) in self.app_indicators.items():
-            is_running = pattern in active_pids
+            is_running = pattern in active_cmdlines
             ctx = indicator.get_style_context()
             if is_running:
                 ctx.remove_class("idle")
@@ -584,7 +632,6 @@ class VDETaskbarWindow(Gtk.Window):
             else:
                 ctx.remove_class("running")
                 ctx.add_class("idle")
-
         return True
 
     def spawn_cmd(self, cmd):
@@ -606,6 +653,16 @@ class VDETaskbarWindow(Gtk.Window):
         elif shutil.which("xdotool"):
             subprocess.Popen(["xdotool", "key", "super+d"], start_new_session=True)
 
+
+def cleanup_pid(*_args):
+    try:
+        if os.path.exists(PID_FILE):
+            os.remove(PID_FILE)
+    except Exception:
+        pass
+    Gtk.main_quit()
+
+
 def main():
     if not HAS_GTK:
         print("[VDETaskbar Error] PyGObject (Gtk 3) required.")
@@ -617,17 +674,19 @@ def main():
         try:
             with open(PID_FILE, "r") as f:
                 old_pid = int(f.read().strip())
-            # Check if still running
             os.kill(old_pid, 0)
             print("[VDETaskbar] Already running.")
             sys.exit(0)
-        except ProcessLookupError:
+        except (ProcessLookupError, ValueError):
             pass
         except Exception:
             pass
 
     with open(PID_FILE, "w") as f:
         f.write(str(os.getpid()))
+
+    signal.signal(signal.SIGTERM, cleanup_pid)
+    signal.signal(signal.SIGINT, cleanup_pid)
 
     # Apply Fluent CSS
     style_provider = Gtk.CssProvider()
@@ -652,6 +711,7 @@ def main():
                 os.remove(PID_FILE)
         except Exception:
             pass
+
 
 if __name__ == "__main__":
     main()
