@@ -208,30 +208,86 @@ button.app-tile:hover {
     padding: 10px 20px;
 }
 
-.qs-card {
-    background-color: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 10px;
-    padding: 10px;
-}
-
-button.qs-toggle {
+.qs-tile-btn {
     min-width: 0;
-    min-height: 0;
-    background-color: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.09);
+    min-height: 44px;
+    background-color: rgba(255, 255, 255, 0.07);
+    background-image: none;
+    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 8px;
-    padding: 8px 6px;
+    padding: 8px;
+    box-shadow: none;
+    transition: all 0.14s ease;
 }
 
-button.qs-toggle:hover {
-    background-color: rgba(255, 255, 255, 0.12);
+.qs-tile-btn:hover {
+    background-color: rgba(255, 255, 255, 0.13);
+    border-color: rgba(255, 255, 255, 0.16);
 }
 
-button.qs-toggle.active {
+.qs-tile-btn.active {
     background-color: #0284c7;
     border-color: #38bdf8;
     color: #ffffff;
+}
+
+.qs-tile-label {
+    font-size: 11px;
+    font-weight: 500;
+    color: #d4d7de;
+    margin-top: 4px;
+}
+
+.qs-slider-section {
+    background-color: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 10px;
+    padding: 12px 14px;
+}
+
+.qs-pct {
+    font-size: 11px;
+    font-weight: 600;
+    color: #a1a1aa;
+    min-width: 32px;
+}
+
+.qs-footer {
+    background-color: rgba(0, 0, 0, 0.24);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom-left-radius: 12px;
+    border-bottom-right-radius: 12px;
+    padding: 8px 14px;
+}
+
+.cal-header-day {
+    font-size: 15px;
+    font-weight: 600;
+    color: #ffffff;
+}
+
+.cal-header-sub {
+    font-size: 11px;
+    color: #94a3b8;
+}
+
+scale trough {
+    background-color: rgba(255, 255, 255, 0.14);
+    border-radius: 4px;
+    min-height: 4px;
+}
+
+scale highlight {
+    background-color: #38bdf8;
+    border-radius: 4px;
+}
+
+scale slider {
+    background-color: #ffffff;
+    border: 2px solid #38bdf8;
+    border-radius: 50%;
+    min-width: 14px;
+    min-height: 14px;
 }
 
 .power-splash {
@@ -451,13 +507,15 @@ class StartMenuOverlay(Gtk.Window):
 
 
 class QuickSettingsOverlay(Gtk.Window):
+    """Sleek modern Control Center (zero emojis — crisp SVG tiles, sliders & footer)."""
+
     def __init__(self, shell):
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
         self.shell = shell
         self.set_title("vde-quicksettings")
         self.set_decorated(False)
         self.set_resizable(False)
-        self.set_default_size(350, 460)
+        self.set_default_size(348, 320)
         self.set_skip_taskbar_hint(True)
         self.set_skip_pager_hint(True)
         self.set_keep_above(True)
@@ -473,70 +531,105 @@ class QuickSettingsOverlay(Gtk.Window):
             keyboard="on_demand",
         )
 
-        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        root.set_margin_top(14)
-        root.set_margin_bottom(14)
-        root.set_margin_left(14)
-        root.set_margin_right(14)
-        self.add(root)
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.add(outer)
 
-        grid = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True)
-        root.pack_start(grid, False, False, 0)
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        body.set_margin_top(16)
+        body.set_margin_bottom(14)
+        body.set_margin_left(16)
+        body.set_margin_right(16)
+        outer.pack_start(body, True, True, 0)
+
+        # 3x2 Crisp SVG Toggle Tiles (label cleanly below each pill)
+        grid = Gtk.Grid(column_spacing=10, row_spacing=12, column_homogeneous=True)
+        body.pack_start(grid, False, False, 0)
 
         toggles = [
-            ("📡 Wi-Fi", True, "nmcli radio wifi | grep -q enabled && nmcli radio wifi off || nmcli radio wifi on"),
-            ("🌙 Night", False, "pkill -x wlsunset || wlsunset -T 4000 &"),
-            ("🔇 Mute", False, "pactl set-sink-mute @DEFAULT_SINK@ toggle || wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),
-            ("🎮 Game", False, "notify-send 'VDE Game Mode' 'Performance governor & VRR active'"),
-            ("✂ Snip", False, "/usr/local/bin/crossnip"),
-            ("⚙ Settings", False, "/usr/local/bin/crossings"),
+            ("Wi-Fi", "wifi", "network-wireless", True, "nmcli radio wifi | grep -q enabled && nmcli radio wifi off || nmcli radio wifi on"),
+            ("Bluetooth", "bluetooth", "bluetooth-active", False, "bluetoothctl show | grep -q 'Powered: yes' && bluetoothctl power off || bluetoothctl power on"),
+            ("Night Light", "theme-switch", "weather-clear-night", False, "pkill -x wlsunset || wlsunset -T 4000 &"),
+            ("Mute", "volume", "audio-volume-muted", False, "pactl set-sink-mute @DEFAULT_SINK@ toggle || wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),
+            ("Snip", "applets-screenshooter", "edit-cut", False, "/usr/local/bin/crossnip"),
+            ("Game Mode", "all-apps", "input-gaming", False, "notify-send -a VDE 'Game Mode' 'Performance governor & VRR active'"),
         ]
-        for idx, (label, active, cmd) in enumerate(toggles):
-            btn = Gtk.Button(label=label)
-            btn.get_style_context().add_class("qs-toggle")
+        for idx, (label, icon, fb, active, cmd) in enumerate(toggles):
+            cell = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+            btn = Gtk.Button()
+            btn.get_style_context().add_class("qs-tile-btn")
             if active:
                 btn.get_style_context().add_class("active")
+            btn.add(load_icon(icon, 18, fb))
             btn.connect("clicked", self._on_toggle, cmd)
-            grid.attach(btn, idx % 3, idx // 3, 1, 1)
+            cell.pack_start(btn, False, False, 0)
 
-        # Sliders Card
-        sliders = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        sliders.get_style_context().add_class("qs-card")
-        root.pack_start(sliders, False, False, 0)
+            lbl = Gtk.Label(label=label)
+            lbl.get_style_context().add_class("qs-tile-label")
+            cell.pack_start(lbl, False, False, 0)
+            grid.attach(cell, idx % 3, idx // 3, 1, 1)
 
-        vol_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        vol_row.pack_start(Gtk.Label(label="🔊"), False, False, 0)
+        # Sliders Section (Volume & Brightness with SVG icons + live %)
+        sliders = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        sliders.get_style_context().add_class("qs-slider-section")
+        body.pack_start(sliders, False, False, 0)
+
+        vol_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        vol_row.pack_start(load_icon("volume", 16, "audio-volume-high"), False, False, 0)
         vol_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
         vol_scale.set_value(75)
         vol_scale.set_draw_value(False)
+        vol_pct = Gtk.Label(label="75%", xalign=1.0)
+        vol_pct.get_style_context().add_class("qs-pct")
         vol_scale.connect(
             "value-changed",
-            lambda s: subprocess.Popen(
-                ["sh", "-c", f"pactl set-sink-volume @DEFAULT_SINK@ {int(s.get_value())}% 2>/dev/null || wpctl set-volume @DEFAULT_AUDIO_SINK@ {s.get_value()/100:.2f} 2>/dev/null"]
+            lambda s: (
+                vol_pct.set_text(f"{int(s.get_value())}%"),
+                subprocess.Popen(
+                    ["sh", "-c", f"pactl set-sink-volume @DEFAULT_SINK@ {int(s.get_value())}% 2>/dev/null || wpctl set-volume @DEFAULT_AUDIO_SINK@ {s.get_value()/100:.2f} 2>/dev/null"]
+                ),
             ),
         )
         vol_row.pack_start(vol_scale, True, True, 0)
+        vol_row.pack_end(vol_pct, False, False, 0)
         sliders.pack_start(vol_row, False, False, 0)
 
-        bri_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        bri_row.pack_start(Gtk.Label(label="☀"), False, False, 0)
+        bri_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        bri_row.pack_start(load_icon("theme-switch", 16, "display-brightness"), False, False, 0)
         bri_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 10, 100, 5)
-        bri_scale.set_value(90)
+        bri_scale.set_value(85)
         bri_scale.set_draw_value(False)
+        bri_pct = Gtk.Label(label="85%", xalign=1.0)
+        bri_pct.get_style_context().add_class("qs-pct")
         bri_scale.connect(
             "value-changed",
-            lambda s: subprocess.Popen(["sh", "-c", f"brightnessctl set {int(s.get_value())}% 2>/dev/null"]),
+            lambda s: (
+                bri_pct.set_text(f"{int(s.get_value())}%"),
+                subprocess.Popen(["sh", "-c", f"brightnessctl set {int(s.get_value())}% 2>/dev/null"]),
+            ),
         )
         bri_row.pack_start(bri_scale, True, True, 0)
+        bri_row.pack_end(bri_pct, False, False, 0)
         sliders.pack_start(bri_row, False, False, 0)
 
-        # Calendar Card
-        cal_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        cal_card.get_style_context().add_class("qs-card")
-        cal = Gtk.Calendar()
-        cal.set_display_options(Gtk.CalendarDisplayOptions.SHOW_HEADING | Gtk.CalendarDisplayOptions.SHOW_DAY_NAMES)
-        cal_card.pack_start(cal, True, True, 0)
-        root.pack_start(cal_card, True, True, 0)
+        # Clean Footer Strip (Status + Settings + Lock)
+        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        footer.get_style_context().add_class("qs-footer")
+        outer.pack_end(footer, False, False, 0)
+
+        status_lbl = Gtk.Label(label="VDE Control Center", xalign=0)
+        status_lbl.get_style_context().add_class("cal-header-sub")
+        footer.pack_start(status_lbl, True, True, 0)
+
+        for icon_name, fb, tip, cmd in (
+            ("tray-lock", "system-lock-screen", "Lock (❖+L)", "sh -c 'swaylock -c 18181b || loginctl lock-session'"),
+            ("settings", "preferences-system", "All Settings", "/usr/local/bin/crossings"),
+        ):
+            fb_btn = Gtk.Button()
+            fb_btn.get_style_context().add_class("vde-flat")
+            fb_btn.add(load_icon(icon_name, 15, fb))
+            fb_btn.set_tooltip_text(tip)
+            fb_btn.connect("clicked", lambda _b, c=cmd: (self.hide_animated(), subprocess.Popen(c, shell=True, start_new_session=True)))
+            footer.pack_end(fb_btn, False, False, 0)
 
         self.connect("key-press-event", lambda _, e: (self.hide_animated(), True)[1] if e.keyval == Gdk.KEY_Escape else False)
         self.connect("focus-out-event", lambda *_: (self.hide_animated(), False)[1])
@@ -552,7 +645,67 @@ class QuickSettingsOverlay(Gtk.Window):
     def show_animated(self):
         if not self._layered:
             x, y, w, h = get_primary_geometry()
-            self.move(x + w - 350 - 10, y + h - 460 - 58)
+            self.move(x + w - 348 - 10, y + h - 320 - 58)
+        self.show_all()
+        self.present()
+        animate_opacity(self, 0.0, 1.0, 130)
+        animate_layer_margin(self, "bottom", 0, 10, 140)
+
+    def hide_animated(self):
+        if self.get_visible():
+            self.hide()
+
+
+class CalendarOverlay(Gtk.Window):
+    """Dedicated sleek Calendar & Date flyout triggered by clicking the Taskbar clock."""
+
+    def __init__(self, shell):
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self.shell = shell
+        self.set_title("vde-calendar")
+        self.set_decorated(False)
+        self.set_resizable(False)
+        self.set_default_size(320, 310)
+        self.set_skip_taskbar_hint(True)
+        self.set_skip_pager_hint(True)
+        self.set_keep_above(True)
+        self.get_style_context().add_class("vde-popup-win")
+
+        enable_rgba(self)
+        attach_mica(self, corner_radius=12, anchor_hint="bottom-right")
+        self._layered = setup_layer_shell(
+            self,
+            layer="overlay",
+            anchors=("bottom", "right"),
+            margins={"bottom": 10, "right": 10},
+            keyboard="on_demand",
+        )
+
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        body.set_margin_top(16)
+        body.set_margin_bottom(14)
+        body.set_margin_left(16)
+        body.set_margin_right(16)
+        self.add(body)
+
+        self.date_hdr = Gtk.Label(label=datetime.now().strftime("%A, %B %d"), xalign=0)
+        self.date_hdr.get_style_context().add_class("cal-header-day")
+        body.pack_start(self.date_hdr, False, False, 0)
+
+        cal = Gtk.Calendar()
+        cal.set_display_options(
+            Gtk.CalendarDisplayOptions.SHOW_HEADING | Gtk.CalendarDisplayOptions.SHOW_DAY_NAMES
+        )
+        body.pack_start(cal, True, True, 0)
+
+        self.connect("key-press-event", lambda _, e: (self.hide_animated(), True)[1] if e.keyval == Gdk.KEY_Escape else False)
+        self.connect("focus-out-event", lambda *_: (self.hide_animated(), False)[1])
+
+    def show_animated(self):
+        self.date_hdr.set_text(datetime.now().strftime("%A, %B %d"))
+        if not self._layered:
+            x, y, w, h = get_primary_geometry()
+            self.move(x + w - 320 - 10, y + h - 310 - 58)
         self.show_all()
         self.present()
         animate_opacity(self, 0.0, 1.0, 130)
@@ -682,8 +835,8 @@ class TaskbarWindow(Gtk.Window):
         cbox.pack_start(self.time_lbl, False, False, 0)
         cbox.pack_start(self.date_lbl, False, False, 0)
         clock_btn.add(cbox)
-        clock_btn.set_tooltip_text("Calendar & Notifications (❖+N)")
-        clock_btn.connect("clicked", lambda *_: self.shell.toggle_quicksettings())
+        clock_btn.set_tooltip_text("Calendar & Date (❖+N)")
+        clock_btn.connect("clicked", lambda *_: self.shell.toggle_calendar())
         right.pack_start(clock_btn, False, False, 0)
 
         peek = Gtk.Button()
@@ -745,6 +898,7 @@ class VDEShellDaemon:
         self.taskbar = TaskbarWindow(self)
         self.startmenu = StartMenuOverlay(self)
         self.quicksettings = QuickSettingsOverlay(self)
+        self.calendar = CalendarOverlay(self)
         self._sock = None
         self._setup_ipc()
 
@@ -770,11 +924,14 @@ class VDEShellDaemon:
                 self.toggle_start()
             elif cmd == "toggle-quicksettings":
                 self.toggle_quicksettings()
+            elif cmd == "toggle-calendar":
+                self.toggle_calendar()
             elif cmd == "reload-mica":
                 self.desktop.invalidate_wallpaper()
                 self.taskbar.queue_draw()
                 self.startmenu.queue_draw()
                 self.quicksettings.queue_draw()
+                self.calendar.queue_draw()
             elif cmd == "refresh-desktop":
                 self.desktop.refresh_icons(force=True)
             elif cmd == "quit":
@@ -785,6 +942,7 @@ class VDEShellDaemon:
 
     def toggle_start(self):
         self.quicksettings.hide_animated()
+        self.calendar.hide_animated()
         if self.startmenu.get_visible():
             self.startmenu.hide_animated()
         else:
@@ -792,10 +950,19 @@ class VDEShellDaemon:
 
     def toggle_quicksettings(self):
         self.startmenu.hide_animated()
+        self.calendar.hide_animated()
         if self.quicksettings.get_visible():
             self.quicksettings.hide_animated()
         else:
             self.quicksettings.show_animated()
+
+    def toggle_calendar(self):
+        self.startmenu.hide_animated()
+        self.quicksettings.hide_animated()
+        if self.calendar.get_visible():
+            self.calendar.hide_animated()
+        else:
+            self.calendar.show_animated()
 
     def trigger_power_splash(self, message, cmd):
         """Show a full-screen VDE shutdown/restart splash before handing off to Plymouth."""
