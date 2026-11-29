@@ -264,6 +264,12 @@ CORE_COMPONENTS=(
     "astal-shell/vde_startmenu.py"
     "astal-shell/vde_quicksettings.py"
     "astal-shell/vde_taskbar.py"
+    "vde_ui/__init__.py"
+    "vde_ui/theme.py"
+    "vde_ui/mica.py"
+    "vde_ui/anim.py"
+    "vde_shell/daemon.py"
+    "vde_shell/ctl.py"
     "apps/crossings/crossings_gui.py"
     "apps/crosspad/crosspad.py"
     "apps/crossminal/crossminal.py"
@@ -524,6 +530,13 @@ cp -rf "$SRC_DIR/tokens" "${INSTALL_PREFIX}/"
 cp -rf "$SRC_DIR/compositor" "${INSTALL_PREFIX}/"
 cp -rf "$SRC_DIR/astal-shell" "${INSTALL_PREFIX}/"
 cp -rf "$SRC_DIR/qt-launcher" "${INSTALL_PREFIX}/"
+if [ -d "$SRC_DIR/vde_ui" ]; then
+    cp -rf "$SRC_DIR/vde_ui" "${INSTALL_PREFIX}/"
+fi
+if [ -d "$SRC_DIR/vde_shell" ]; then
+    cp -rf "$SRC_DIR/vde_shell" "${INSTALL_PREFIX}/"
+    chmod -R +x "${INSTALL_PREFIX}/vde_shell" 2>/dev/null || true
+fi
 if [ -d "$SRC_DIR/apps" ]; then
     cp -rf "$SRC_DIR/apps" "${INSTALL_PREFIX}/"
 fi
@@ -625,11 +638,20 @@ chmod +x "${BIN_PREFIX}/vde-launcher"
 
 cat << 'EOF' > "${BIN_PREFIX}/vde-quicksettings"
 #!/bin/sh
+if [ -f "/usr/share/vde/vde_shell/ctl.py" ] && python3 "/usr/share/vde/vde_shell/ctl.py" toggle-quicksettings 2>/dev/null; then
+    exit 0
+fi
 if [ -f "/usr/share/vde/astal-shell/vde_quicksettings.py" ]; then
     exec python3 "/usr/share/vde/astal-shell/vde_quicksettings.py" "$@"
 fi
 EOF
 chmod +x "${BIN_PREFIX}/vde-quicksettings"
+
+cat << 'EOF' > "${BIN_PREFIX}/vde-shell-ctl"
+#!/bin/sh
+exec python3 "/usr/share/vde/vde_shell/ctl.py" "$@"
+EOF
+chmod +x "${BIN_PREFIX}/vde-shell-ctl"
 
 cat << 'EOF' > "${BIN_PREFIX}/vde-taskbar"
 #!/bin/sh

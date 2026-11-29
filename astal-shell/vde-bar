@@ -1,62 +1,42 @@
 #!/bin/sh
-# VDE Taskbar Shell Runner (Native Python GTK & Resilient Waybar Engine)
+# VDE Shell Runner (v2 Unified Daemon with Mica + Instant IPC, plus graceful fallbacks)
 
 SCRIPT_DIR="$(dirname "$(realpath "$0" 2>/dev/null || readlink -f "$0" 2>/dev/null || echo "$0")")"
 cd "$SCRIPT_DIR" 2>/dev/null || true
 
-TASKBAR_PY="/usr/share/vde/astal-shell/vde_taskbar.py"
-if [ -f "$SCRIPT_DIR/vde_taskbar.py" ]; then
-    TASKBAR_PY="$SCRIPT_DIR/vde_taskbar.py"
+DAEMON_PY="/usr/share/vde/vde_shell/daemon.py"
+if [ -f "$SCRIPT_DIR/../vde_shell/daemon.py" ]; then
+    DAEMON_PY="$SCRIPT_DIR/../vde_shell/daemon.py"
 fi
 
-CONFIG_FILE="/usr/share/vde/astal-shell/waybar_config.jsonc"
-STYLE_FILE="/usr/share/vde/astal-shell/waybar_style.css"
-SAFE_CONFIG="/usr/share/vde/astal-shell/waybar_safe_config.jsonc"
-
-if [ -f "$SCRIPT_DIR/waybar_config.jsonc" ]; then
-    CONFIG_FILE="$SCRIPT_DIR/waybar_config.jsonc"
-    STYLE_FILE="$SCRIPT_DIR/waybar_style.css"
-    SAFE_CONFIG="$SCRIPT_DIR/waybar_safe_config.jsonc"
-fi
-
-# 1. Native VDE Python GTK3 Taskbar (Priority: Zero-dependency, 100% reliable)
-if [ -f "$TASKBAR_PY" ] && command -v python3 >/dev/null 2>&1; then
+# 1. Primary: VDE v2 Unified Shell Daemon (Taskbar + Start Menu + Quick Settings + Mica)
+if [ -f "$DAEMON_PY" ] && command -v python3 >/dev/null 2>&1; then
     FAIL_COUNT=0
     while [ "$FAIL_COUNT" -lt 3 ]; do
         START_TS=$(date +%s)
-        python3 "$TASKBAR_PY" "$@" 2>/tmp/vde_taskbar.log
+        python3 "$DAEMON_PY" "$@" 2>/tmp/vde_shell.log
         EXIT_CODE=$?
         END_TS=$(date +%s)
         ELAPSED=$((END_TS - START_TS))
-        if [ "$EXIT_CODE" -eq 0 ] && [ "$ELAPSED" -ge 3 ]; then
-            FAIL_COUNT=0
-        elif [ "$EXIT_CODE" -ne 0 ] && [ "$ELAPSED" -lt 3 ]; then
+        if [ "$EXIT_CODE" -ne 0 ] && [ "$ELAPSED" -lt 3 ]; then
             FAIL_COUNT=$((FAIL_COUNT + 1))
         else
             FAIL_COUNT=0
         fi
         sleep 1
     done
-    echo "[VDE Shell] Native taskbar exited repeatedly; falling back to waybar..." >> /tmp/vde_taskbar.log
+    echo "[VDE Shell] Unified daemon exited repeatedly; falling back..." >> /tmp/vde_shell.log
 fi
 
-# 2. Waybar Engine Fallback
+# 2. Fallback: Waybar
+CONFIG_FILE="/usr/share/vde/astal-shell/waybar_config.jsonc"
+STYLE_FILE="/usr/share/vde/astal-shell/waybar_style.css"
 if command -v waybar >/dev/null 2>&1; then
     while true; do
-        if [ -f "$CONFIG_FILE" ]; then
-            waybar -c "$CONFIG_FILE" -s "$STYLE_FILE" "$@" 2>/tmp/waybar.log || \
-            waybar -c "$SAFE_CONFIG" -s "$STYLE_FILE" "$@" 2>/tmp/waybar_safe.log
-        elif [ -f "$SAFE_CONFIG" ]; then
-            waybar -c "$SAFE_CONFIG" -s "$STYLE_FILE" "$@" 2>/tmp/waybar_safe.log
-        else
-            waybar "$@"
-        fi
+        waybar -c "$CONFIG_FILE" -s "$STYLE_FILE" "$@" 2>/tmp/waybar.log
         sleep 2
     done
-# 3. Astal / AGS Engine Fallback
-elif command -v ags >/dev/null 2>&1; then
-    exec ags run app.ts "$@"
-else
-    echo "[VDE Shell Error] Neither Python GTK taskbar nor waybar found." >&2
-    exit 1
 fi
+
+echo "[VDE Shell Error] No shell backend available." >&2
+exit 1

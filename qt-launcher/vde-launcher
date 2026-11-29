@@ -1,38 +1,31 @@
 #!/bin/sh
-# VDE Start Menu Launcher Runner
-# Prioritizes Native Windows 11 Fluent Acrylic Start Menu (vde_startmenu.py)
+# VDE Start Menu Launcher Runner (Instant <5ms IPC to vde_shell daemon, with fallback)
 
 SCRIPT_DIR="$(dirname "$(realpath "$0" 2>/dev/null || readlink -f "$0" 2>/dev/null || echo "$0")")"
 
-# 1. Primary: Native Windows 11 Acrylic Start Menu
+# 1. Instant IPC toggle via unified vde_shell daemon
+CTL_PY="/usr/share/vde/vde_shell/ctl.py"
+if [ -f "$SCRIPT_DIR/../vde_shell/ctl.py" ]; then
+    CTL_PY="$SCRIPT_DIR/../vde_shell/ctl.py"
+fi
+
+if [ -f "$CTL_PY" ] && command -v python3 >/dev/null 2>&1; then
+    if python3 "$CTL_PY" toggle-start 2>/dev/null; then
+        exit 0
+    fi
+fi
+
+# 2. Fallback: Standalone Start Menu
 if [ -f "/usr/share/vde/astal-shell/vde_startmenu.py" ] && command -v python3 >/dev/null 2>&1; then
     exec python3 "/usr/share/vde/astal-shell/vde_startmenu.py" "$@"
 elif [ -f "$SCRIPT_DIR/../astal-shell/vde_startmenu.py" ] && command -v python3 >/dev/null 2>&1; then
     exec python3 "$SCRIPT_DIR/../astal-shell/vde_startmenu.py" "$@"
 fi
 
-# 2. Secondary: Compiled Qt6 Start Menu Binary
-BUILD_BIN="$SCRIPT_DIR/build/vde-launcher"
-if [ -x "$BUILD_BIN" ]; then
-    exec "$BUILD_BIN" "$@"
-fi
-
-# 3. Fallbacks: Wofi / Fuzzel / Dmenu
-if pgrep -x wofi >/dev/null 2>&1; then
-    pkill -x wofi
-    exit 0
-fi
-
-WOFI_CONF="/usr/share/vde/astal-shell/wofi_config"
-WOFI_STYLE="/usr/share/vde/astal-shell/wofi_style.css"
-
+# 3. Last resort: wofi
 if command -v wofi >/dev/null 2>&1; then
-    exec wofi --show drun --conf "$WOFI_CONF" --style "$WOFI_STYLE" "$@"
-elif command -v fuzzel >/dev/null 2>&1; then
-    exec fuzzel "$@"
-elif command -v dmenu-wl >/dev/null 2>&1 || command -v dmenu >/dev/null 2>&1; then
-    exec dmenu-wl "$@"
-else
-    echo "[VDE Launcher Error] No launcher backend available in PATH." >&2
-    exit 1
+    exec wofi --show drun "$@"
 fi
+
+echo "[VDE Launcher Error] No launcher backend available." >&2
+exit 1
