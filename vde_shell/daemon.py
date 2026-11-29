@@ -322,9 +322,9 @@ class StartMenuOverlay(Gtk.Window):
         self.get_style_context().add_class("vde-popup-win")
 
         enable_rgba(self)
-        attach_mica(self, corner_radius=14, tint=(0.10, 0.10, 0.13, 0.86), anchor_hint="bottom-center")
+        attach_mica(self, corner_radius=12, anchor_hint="bottom-center")
         self._layered = setup_layer_shell(
-            self, layer="overlay", anchors=("bottom",), margins={"bottom": 56}, keyboard="on_demand"
+            self, layer="overlay", anchors=("bottom",), margins={"bottom": 10}, keyboard="on_demand"
         )
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
@@ -437,13 +437,13 @@ class StartMenuOverlay(Gtk.Window):
     def show_animated(self):
         if not self._layered:
             x, y, w, h = get_primary_geometry()
-            self.move(x + (w - 520) // 2, y + h - 360 - 56)
+            self.move(x + (w - 520) // 2, y + h - 360 - 58)
         self.search_entry.set_text("")
         self.show_all()
         self.present()
         self.search_entry.grab_focus()
-        animate_opacity(self, 0.0, 1.0, 140)
-        animate_layer_margin(self, "bottom", 36, 56, 150)
+        animate_opacity(self, 0.0, 1.0, 130)
+        animate_layer_margin(self, "bottom", 0, 10, 140)
 
     def hide_animated(self):
         if self.get_visible():
@@ -464,12 +464,12 @@ class QuickSettingsOverlay(Gtk.Window):
         self.get_style_context().add_class("vde-popup-win")
 
         enable_rgba(self)
-        attach_mica(self, corner_radius=14, tint=(0.10, 0.10, 0.13, 0.88), anchor_hint="bottom-right")
+        attach_mica(self, corner_radius=12, anchor_hint="bottom-right")
         self._layered = setup_layer_shell(
             self,
             layer="overlay",
             anchors=("bottom", "right"),
-            margins={"bottom": 56, "right": 12},
+            margins={"bottom": 10, "right": 10},
             keyboard="on_demand",
         )
 
@@ -552,11 +552,11 @@ class QuickSettingsOverlay(Gtk.Window):
     def show_animated(self):
         if not self._layered:
             x, y, w, h = get_primary_geometry()
-            self.move(x + w - 350 - 12, y + h - 460 - 56)
+            self.move(x + w - 350 - 10, y + h - 460 - 58)
         self.show_all()
         self.present()
-        animate_opacity(self, 0.0, 1.0, 140)
-        animate_layer_margin(self, "bottom", 36, 56, 150)
+        animate_opacity(self, 0.0, 1.0, 130)
+        animate_layer_margin(self, "bottom", 0, 10, 140)
 
     def hide_animated(self):
         if self.get_visible():
@@ -595,7 +595,7 @@ class TaskbarWindow(Gtk.Window):
         self.get_style_context().add_class("vde-taskbar-win")
 
         enable_rgba(self)
-        attach_mica(self, corner_radius=0, tint=(0.07, 0.07, 0.09, 0.84), border_rgba=(1.0, 1.0, 1.0, 0.12), anchor_hint="bottom")
+        attach_mica(self, corner_radius=0, anchor_hint="bottom")
 
         layered = setup_layer_shell(
             self, layer="top", anchors=("bottom", "left", "right"), exclusive=True, keyboard="none"
@@ -612,17 +612,9 @@ class TaskbarWindow(Gtk.Window):
         main.get_style_context().add_class("taskbar-container")
         self.add(main)
 
-        # Left Zone
-        left = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
-        left.set_valign(Gtk.Align.CENTER)
-        pill = Gtk.Button()
-        pill.get_style_context().add_class("vde-pill-btn")
-        pl = Gtk.Label(label="❖ VDE")
-        pl.get_style_context().add_class("vde-pill-label")
-        pill.add(pl)
-        pill.set_tooltip_text("Victorious Desktop Environment")
-        pill.connect("clicked", lambda *_: self.shell.toggle_start())
-        left.pack_start(pill, False, False, 0)
+        # Left Zone (clean empty spacer — no duplicate Start pill)
+        left = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        left.set_size_request(12, -1)
         main.pack_start(left, False, False, 0)
 
         # Center Dock
@@ -781,6 +773,8 @@ class VDEShellDaemon:
             elif cmd == "reload-mica":
                 self.desktop.invalidate_wallpaper()
                 self.taskbar.queue_draw()
+                self.startmenu.queue_draw()
+                self.quicksettings.queue_draw()
             elif cmd == "refresh-desktop":
                 self.desktop.refresh_icons(force=True)
             elif cmd == "quit":

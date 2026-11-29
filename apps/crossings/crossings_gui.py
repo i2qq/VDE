@@ -435,9 +435,30 @@ if HAS_GTK:
             t.get_style_context().add_class("page-title")
             page.pack_start(t, False, False, 0)
 
-            sub = Gtk.Label(label="Customize dark Mica wallpaper, taskbar ergonomics, and accent colors.", xalign=0)
+            sub = Gtk.Label(label="Customize Mica & Frosted Glass surfaces, wallpapers, and accent colors.", xalign=0)
             sub.get_style_context().add_class("page-subtitle")
             page.pack_start(sub, False, False, 0)
+
+            # Surface Material Theme Card (Mica / Frosted Glass / Solid Dark)
+            card_mat = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            card_mat.get_style_context().add_class("card")
+            page.pack_start(card_mat, False, False, 0)
+
+            ct_mat = Gtk.Label(label="Surface Material & Glass Theme", xalign=0)
+            ct_mat.get_style_context().add_class("card-title")
+            card_mat.pack_start(ct_mat, False, False, 0)
+
+            mat_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            for label, mode_id in (
+                ("Mica (Wallpaper Tint)", "mica"),
+                ("Frosted Glass (Acrylic)", "frosted"),
+                ("Solid Dark", "solid"),
+            ):
+                mbtn = Gtk.Button(label=label)
+                mbtn.get_style_context().add_class("card-btn")
+                mbtn.connect("clicked", lambda _b, m=mode_id: self.set_surface_material(m))
+                mat_row.pack_start(mbtn, False, False, 0)
+            card_mat.pack_start(mat_row, False, False, 0)
 
             # Wallpaper Presets Card
             card1 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -526,6 +547,16 @@ if HAS_GTK:
 
             self.stack.add_named(scrolled, "personalization")
 
+        def set_surface_material(self, mode):
+            try:
+                conf_dir = os.path.expanduser("~/.config/vde")
+                os.makedirs(conf_dir, exist_ok=True)
+                with open(os.path.join(conf_dir, "material.conf"), "w", encoding="utf-8") as f:
+                    f.write(mode + "\n")
+                subprocess.Popen(["/usr/local/bin/vde-shell-ctl", "reload-mica"], start_new_session=True)
+            except Exception as e:
+                print(f"[Crossings] Material switch error: {e}")
+
         def set_wallpaper_image(self, file_path):
             conf_dir = os.path.expanduser("~/.config/vde")
             os.makedirs(conf_dir, exist_ok=True)
@@ -536,6 +567,7 @@ if HAS_GTK:
                 pass
             subprocess.call(["pkill", "-9", "swaybg"])
             subprocess.Popen(["swaybg", "-i", target, "-m", "fill"])
+            subprocess.Popen(["/usr/local/bin/vde-shell-ctl", "reload-mica"], start_new_session=True)
 
         def on_browse_wallpaper(self, widget):
             dialog = Gtk.FileChooserDialog(

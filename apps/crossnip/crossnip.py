@@ -1,314 +1,250 @@
 #!/usr/bin/env python3
 """
-Crossnip — VDE Fluent Snipping Tool
-Modern Dark Mica Screen Capture & Annotation Tool for Victorious Desktop Environment
+Crossnip — VDE Sleek Top-Center Floating Snipping Overlay
+Compact frosted-glass capture bar (Rectangle, Fullscreen, 3s Delay, Close)
+with instant Wayland clipboard copy + auto-save to ~/Pictures/Screenshots.
 """
 
 import os
-import sys
+import shutil
 import subprocess
-import time
+import sys
 from datetime import datetime
 
+for _cand in (os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")), "/usr/share/vde"):
+    if os.path.isdir(os.path.join(_cand, "vde_ui")) and _cand not in sys.path:
+        sys.path.insert(0, _cand)
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gtk, Gdk, GLib  # noqa: E402
+
 try:
-    import gi
-    gi.require_version('Gtk', '3.0')
-    from gi.repository import Gtk, Gdk, GLib, GdkPixbuf
-    HAS_GTK = True
+    from vde_ui import (
+        animate_opacity,
+        apply_vde_css,
+        attach_mica,
+        enable_rgba,
+        get_primary_geometry,
+        setup_layer_shell,
+    )
+    HAS_VDE_UI = True
 except Exception:
-    HAS_GTK = False
+    HAS_VDE_UI = False
 
-CSS_STYLE = b"""
-* {
-    font-family: 'Segoe UI Variable Text', 'Inter', sans-serif;
-    color: #fafafa;
+SNIP_CSS = b"""
+window.crossnip-bar {
+    background-color: rgba(24, 24, 30, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 12px;
 }
 
-window {
-    background-color: #18181b;
+.snip-bar-inner {
+    padding: 6px 10px;
 }
 
-headerbar {
-    background: #18181b;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    min-height: 42px;
-}
-
-.toolbar-panel {
-    background-color: #121214;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    padding: 8px 16px;
-}
-
-button.snip-btn {
-    background: #38bdf8;
-    color: #09090b;
-    font-weight: 700;
-    border-radius: 6px;
-    padding: 8px 18px;
-    border: none;
-    font-size: 13px;
-}
-
-button.snip-btn:hover {
-    background: #7dd3fc;
-}
-
-button.tool-btn {
+button.snip-mode-btn {
+    min-width: 0;
+    min-height: 0;
     background: transparent;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 6px;
-    padding: 6px 12px;
-    font-size: 13px;
-    color: #e4e4e7;
+    background-image: none;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 7px 14px;
+    color: #f4f4f5;
+    font-size: 12px;
+    font-weight: 500;
+    box-shadow: none;
+    transition: all 0.14s ease;
 }
 
-button.tool-btn:hover {
-    background: rgba(255, 255, 255, 0.08);
-    color: #ffffff;
+button.snip-mode-btn:hover {
+    background-color: rgba(255, 255, 255, 0.11);
+    border-color: rgba(255, 255, 255, 0.16);
 }
 
-.preview-area {
-    background-color: #09090b;
+button.snip-mode-btn.primary {
+    background-color: rgba(56, 189, 248, 0.18);
+    border-color: rgba(56, 189, 248, 0.45);
+    color: #e0f2fe;
 }
 
-.statusbar {
-    background-color: #121214;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
-    padding: 6px 16px;
-    font-size: 11px;
-    color: #a1a1aa;
+button.snip-mode-btn.primary:hover {
+    background-color: rgba(56, 189, 248, 0.30);
 }
 
-/* VDE Fluent Titlebar Button Controls */
-headerbar button.titlebutton {
+button.snip-close-btn {
+    min-width: 0;
+    min-height: 0;
     background: transparent;
-    border: none;
-    border-radius: 4px;
-    min-height: 28px;
-    min-width: 42px;
-    margin: 2px 1px;
-    padding: 0;
+    background-image: none;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 7px 11px;
     color: #a1a1aa;
-    transition: all 0.15s ease;
+    font-size: 12px;
+    font-weight: 600;
+    box-shadow: none;
 }
 
-headerbar button.titlebutton:hover {
-    background: rgba(255, 255, 255, 0.08);
-    color: #ffffff;
-}
-
-headerbar button.titlebutton:active {
-    background: rgba(255, 255, 255, 0.04);
-}
-
-headerbar button.titlebutton.close:hover {
+button.snip-close-btn:hover {
     background-color: #c42b1c;
     color: #ffffff;
 }
 
-headerbar button.titlebutton.close:active {
-    background-color: #a82315;
-    color: #ffffff;
-}
-
-/* Modern Rounded Floating Scrollbars */
-scrollbar {
-    background: transparent;
-    border: none;
-}
-scrollbar trough {
-    background: transparent;
-    border: none;
-}
-scrollbar slider {
-    background-color: rgba(255, 255, 255, 0.18);
-    border-radius: 999px;
-    border: none;
-    min-width: 6px;
-    min-height: 6px;
-    margin: 3px;
-    transition: all 0.2s ease;
-}
-scrollbar slider:hover {
-    background-color: rgba(255, 255, 255, 0.38);
+.snip-sep {
+    background-color: rgba(255, 255, 255, 0.12);
+    min-width: 1px;
+    margin: 4px 4px;
 }
 """
 
-class CrossnipApp(Gtk.Window):
-    def __init__(self):
-        super().__init__(title="Snipping Tool")
-        self.set_icon_name("crossnip")
-        Gtk.Window.set_default_icon_name("crossnip")
-        self.set_default_size(780, 520)
-        self.set_position(Gtk.WindowPosition.CENTER)
 
-        css_provider = Gtk.CssProvider()
-        css_provider.load_from_data(CSS_STYLE)
-        Gtk.StyleContext.add_provider_for_screen(
-            Gdk.Screen.get_default(),
-            css_provider,
-            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-        )
+def _screenshots_dir():
+    d = os.path.expanduser("~/Pictures/Screenshots")
+    os.makedirs(d, exist_ok=True)
+    return d
 
-        self.last_screenshot_path = None
-        self.pixbuf = None
 
-        # HeaderBar
-        header = Gtk.HeaderBar()
-        header.set_show_close_button(True)
-        header.set_decoration_layout(":minimize,maximize,close")
-        header.props.title = "Snipping Tool"
-        header.props.subtitle = "Crossnip"
-        self.set_titlebar(header)
+def _notify(title, body):
+    if shutil.which("notify-send"):
+        subprocess.Popen(["notify-send", "-a", "Crossnip", title, body], start_new_session=True)
 
-        # Main Layout
-        root_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-        self.add(root_box)
 
-        # Toolbar Panel
-        toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        toolbar.get_style_context().add_class("toolbar-panel")
-        root_box.pack_start(toolbar, False, False, 0)
-
-        # New Snip Button
-        new_snip_btn = Gtk.Button(label="✂ New Snip")
-        new_snip_btn.get_style_context().add_class("snip-btn")
-        new_snip_btn.connect("clicked", lambda b: self.start_snip())
-        toolbar.pack_start(new_snip_btn, False, False, 0)
-
-        # Snip Mode Combo
-        self.mode_combo = Gtk.ComboBoxText()
-        self.mode_combo.append("region", "Rectangle Snip")
-        self.mode_combo.append("fullscreen", "Full Screen")
-        self.mode_combo.set_active(0)
-        toolbar.pack_start(self.mode_combo, False, False, 0)
-
-        # Delay Combo
-        self.delay_combo = Gtk.ComboBoxText()
-        self.delay_combo.append("0", "No Delay")
-        self.delay_combo.append("3", "3 seconds delay")
-        self.delay_combo.append("5", "5 seconds delay")
-        self.delay_combo.set_active(0)
-        toolbar.pack_start(self.delay_combo, False, False, 0)
-
-        toolbar.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), False, False, 6)
-
-        # Copy & Save
-        copy_btn = Gtk.Button(label="📋 Copy")
-        copy_btn.get_style_context().add_class("tool-btn")
-        copy_btn.connect("clicked", lambda b: self.copy_to_clipboard())
-        toolbar.pack_start(copy_btn, False, False, 0)
-
-        save_btn = Gtk.Button(label="💾 Save As")
-        save_btn.get_style_context().add_class("tool-btn")
-        save_btn.connect("clicked", lambda b: self.save_as_dialog())
-        toolbar.pack_start(save_btn, False, False, 0)
-
-        paint_btn = Gtk.Button(label="🎨 Edit in Paint")
-        paint_btn.get_style_context().add_class("tool-btn")
-        paint_btn.connect("clicked", lambda b: self.edit_in_paint())
-        toolbar.pack_start(paint_btn, False, False, 0)
-
-        # Preview Area
-        scrolled = Gtk.ScrolledWindow()
-        scrolled.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        scrolled.get_style_context().add_class("preview-area")
-        root_box.pack_start(scrolled, True, True, 0)
-
-        self.preview_img = Gtk.Image()
-        scrolled.add(self.preview_img)
-
-        # Status Bar
-        self.statusbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
-        self.statusbar.get_style_context().add_class("statusbar")
-        root_box.pack_start(self.statusbar, False, False, 0)
-
-        self.status_lbl = Gtk.Label(label="Click 'New Snip' or press ❖+Shift+S", xalign=0)
-        self.statusbar.pack_start(self.status_lbl, True, True, 0)
-
-    def start_snip(self):
-        delay = int(self.delay_combo.get_active_id() or "0")
-        mode = self.mode_combo.get_active_id() or "region"
-
-        self.iconify() # Minimize window to capture what is beneath
-        GLib.timeout_add(max(200, delay * 1000 + 200), lambda: self.execute_capture(mode))
-
-    def execute_capture(self, mode):
-        screenshots_dir = os.path.expanduser("~/Pictures/Screenshots")
-        os.makedirs(screenshots_dir, exist_ok=True)
-        filename = datetime.now().strftime("Screenshot_%Y%m%d_%H%M%S.png")
-        target_path = os.path.join(screenshots_dir, filename)
-
+def _copy_to_clipboard(filepath):
+    if shutil.which("wl-copy") and os.path.isfile(filepath):
         try:
-            if mode == "region":
-                cmd = f'grim -g "$(slurp)" "{target_path}"'
-                subprocess.check_call(cmd, shell=True)
+            with open(filepath, "rb") as f:
+                subprocess.Popen(["wl-copy", "--type", "image/png"], stdin=f, start_new_session=True)
+        except OSError:
+            pass
+
+
+def _capture(mode):
+    ts = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    out_path = os.path.join(_screenshots_dir(), f"VDE_Snip_{ts}.png")
+
+    if not shutil.which("grim"):
+        _notify("Crossnip", "Install 'grim' and 'slurp' for Wayland capture.")
+        return
+
+    try:
+        if mode == "rect":
+            if not shutil.which("slurp"):
+                subprocess.run(["grim", out_path], check=True)
             else:
-                subprocess.check_call(["grim", target_path])
+                # Sleek dark backdrop + crisp cyan Fluent border (#38bdf8)
+                res = subprocess.run(
+                    ["slurp", "-b", "#090b1077", "-c", "#38bdf8ff", "-w", "2"],
+                    capture_output=True,
+                    text=True,
+                )
+                geom = res.stdout.strip()
+                if res.returncode != 0 or not geom:
+                    return
+                subprocess.run(["grim", "-g", geom, out_path], check=True)
+        elif mode == "full":
+            subprocess.run(["grim", out_path], check=True)
+        elif mode == "delay":
+            subprocess.run(["sleep", "3"], check=False)
+            subprocess.run(["grim", out_path], check=True)
 
-            if os.path.exists(target_path):
-                self.last_screenshot_path = target_path
-                self.load_preview(target_path)
-                # Copy to Wayland clipboard
-                subprocess.Popen(f'wl-copy < "{target_path}"', shell=True)
-                self.status_lbl.set_text(f"Captured: {filename} (Copied to Clipboard)")
-        except Exception as e:
-            self.status_lbl.set_text(f"Capture canceled or failed: {e}")
+        if os.path.isfile(out_path):
+            _copy_to_clipboard(out_path)
+            _notify("Snip Captured", f"Copied to clipboard & saved to {os.path.basename(out_path)}")
+    except Exception as e:
+        _notify("Crossnip Error", str(e))
 
-        self.deiconify()
-        self.present()
+
+class CrossnipBar(Gtk.Window):
+    def __init__(self):
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self.set_title("crossnip")
+        self.set_decorated(False)
+        self.set_resizable(False)
+        self.set_skip_taskbar_hint(True)
+        self.set_skip_pager_hint(True)
+        self.set_keep_above(True)
+        self.get_style_context().add_class("crossnip-bar")
+
+        if HAS_VDE_UI:
+            enable_rgba(self)
+            attach_mica(self, corner_radius=12, anchor_hint="center")
+            layered = setup_layer_shell(
+                self,
+                layer="overlay",
+                anchors=("top",),
+                margins={"top": 14},
+                keyboard="on_demand",
+            )
+            if not layered:
+                x, y, w, _ = get_primary_geometry()
+                self.move(x + (w - 390) // 2, y + 18)
+
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        row.get_style_context().add_class("snip-bar-inner")
+        self.add(row)
+
+        buttons = [
+            ("⬚  Rectangle", "rect", True, "Drag a crisp rectangular selection"),
+            ("🖥  Fullscreen", "full", False, "Capture entire screen immediately"),
+            ("⏱  3s Delay", "delay", False, "Capture full screen after 3 seconds"),
+        ]
+        for label, mode, is_primary, tip in buttons:
+            btn = Gtk.Button(label=label)
+            btn.get_style_context().add_class("snip-mode-btn")
+            if is_primary:
+                btn.get_style_context().add_class("primary")
+            btn.set_tooltip_text(tip)
+            btn.connect("clicked", self._on_capture, mode)
+            row.pack_start(btn, False, False, 0)
+
+        sep = Gtk.Box()
+        sep.get_style_context().add_class("snip-sep")
+        row.pack_start(sep, False, False, 2)
+
+        close_btn = Gtk.Button(label="✕")
+        close_btn.get_style_context().add_class("snip-close-btn")
+        close_btn.set_tooltip_text("Cancel (Esc)")
+        close_btn.connect("clicked", lambda *_: Gtk.main_quit())
+        row.pack_start(close_btn, False, False, 0)
+
+        self.connect("key-press-event", self._on_key)
+
+    def _on_key(self, _w, event):
+        if event.keyval == Gdk.KEY_Escape:
+            Gtk.main_quit()
+            return True
         return False
 
-    def load_preview(self, path):
-        try:
-            self.pixbuf = GdkPixbuf.Pixbuf.new_from_file(path)
-            alloc = self.get_allocation()
-            w = min(self.pixbuf.get_width(), max(400, alloc.width - 40))
-            scale = w / self.pixbuf.get_width()
-            h = int(self.pixbuf.get_height() * scale)
-            scaled = self.pixbuf.scale_simple(w, h, GdkPixbuf.InterpType.BILINEAR)
-            self.preview_img.set_from_pixbuf(scaled)
-        except Exception as e:
-            self.status_lbl.set_text(f"Error loading preview: {e}")
+    def _on_capture(self, _btn, mode):
+        self.hide()
+        while Gtk.events_pending():
+            Gtk.main_iteration()
+        GLib.timeout_add(160, lambda: (_capture(mode), Gtk.main_quit(), False)[2])
 
-    def copy_to_clipboard(self):
-        if self.last_screenshot_path and os.path.exists(self.last_screenshot_path):
-            subprocess.Popen(f'wl-copy < "{self.last_screenshot_path}"', shell=True)
-            self.status_lbl.set_text("Copied screenshot to clipboard.")
-
-    def save_as_dialog(self):
-        if not self.last_screenshot_path or not os.path.exists(self.last_screenshot_path):
-            return
-        dlg = Gtk.FileChooserDialog(title="Save Screenshot As", parent=self, action=Gtk.FileChooserAction.SAVE)
-        dlg.add_button("Cancel", Gtk.ResponseType.CANCEL)
-        dlg.add_button("Save", Gtk.ResponseType.ACCEPT)
-        dlg.set_current_name(os.path.basename(self.last_screenshot_path))
-        if dlg.run() == Gtk.ResponseType.ACCEPT:
-            dest = dlg.get_filename()
-            dlg.destroy()
-            if dest:
-                shutil.copy2(self.last_screenshot_path, dest)
-                self.status_lbl.set_text(f"Saved to: {dest}")
-        else:
-            dlg.destroy()
-
-    def edit_in_paint(self):
-        if self.last_screenshot_path and os.path.exists(self.last_screenshot_path):
-            subprocess.Popen(["/usr/local/bin/crossaint", self.last_screenshot_path])
 
 def main():
-    if not HAS_GTK:
-        print("[Crossnip Error] PyGObject is required.")
-        sys.exit(1)
+    if HAS_VDE_UI:
+        apply_vde_css(SNIP_CSS)
+    else:
+        prov = Gtk.CssProvider()
+        prov.load_from_data(SNIP_CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_USER
+        )
 
     GLib.set_prgname("crossnip")
-    GLib.set_application_name("Snipping Tool")
-
-    app = CrossnipApp()
-    app.connect("destroy", Gtk.main_quit)
-    app.show_all()
+    GLib.set_application_name("Crossnip")
+    win = CrossnipBar()
+    win.show_all()
+    win.present()
+    if HAS_VDE_UI:
+        animate_opacity(win, 0.0, 1.0, 120)
     Gtk.main()
+
 
 if __name__ == "__main__":
     main()

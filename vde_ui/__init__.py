@@ -9,7 +9,7 @@ from .theme import (
     setup_layer_shell,
     get_primary_geometry,
 )
-from .mica import MicaBackdrop, attach_mica
+from .mica import MicaBackdrop, attach_mica, get_material_mode, set_material_mode
 from .anim import animate_opacity, animate_layer_margin, ease_out_cubic
 
 __all__ = [

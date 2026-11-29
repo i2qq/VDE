@@ -47,6 +47,7 @@
     <windowRule identifier="vde-startmenu" serverDecoration="no" />
     <windowRule identifier="vde-quicksettings" serverDecoration="no" />
     <windowRule identifier="vde-power-splash" serverDecoration="no" />
+    <windowRule identifier="crossnip" serverDecoration="no" />
     <windowRule identifier="waybar" serverDecoration="no" />
   </windowRules>
 
