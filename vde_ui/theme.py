@@ -1,10 +1,31 @@
 """
 VDE UI Theme, Icon Scaling, RGBA Visual, and Layer-Shell Helpers.
-Single source of truth for all VDE shell components and Cross* applications.
+Preloads libgtk-layer-shell before GTK initializes so Wayland Layer-Shell
+anchoring works reliably in Python (PyGObject).
 """
 
+import ctypes
+import ctypes.util
 import os
-import gi
+
+# CRITICAL: libgtk-layer-shell MUST be preloaded with RTLD_GLOBAL before gi/Gtk
+# initializes Wayland surfaces, otherwise GtkLayerShell anchoring is ignored.
+for _lib_name in (
+    "libgtk-layer-shell.so.0",
+    "/usr/lib/x86_64-linux-gnu/libgtk-layer-shell.so.0",
+    "/usr/lib/aarch64-linux-gnu/libgtk-layer-shell.so.0",
+    "/usr/lib64/libgtk-layer-shell.so.0",
+    "/usr/lib/libgtk-layer-shell.so.0",
+    ctypes.util.find_library("gtk-layer-shell"),
+):
+    if _lib_name:
+        try:
+            ctypes.CDLL(_lib_name, mode=ctypes.RTLD_GLOBAL)
+            break
+        except OSError:
+            continue
+
+import gi  # noqa: E402
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
@@ -39,7 +60,7 @@ BASE_FLUENT_CSS = b"""
 }
 
 tooltip {
-    background-color: rgba(24, 24, 28, 0.95);
+    background-color: rgba(24, 24, 28, 0.96);
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 8px;
     padding: 4px 10px;
@@ -54,15 +75,17 @@ button.vde-flat {
     min-width: 0;
     min-height: 0;
     background: transparent;
+    background-image: none;
     border: 1px solid transparent;
     border-radius: 6px;
     padding: 4px 6px;
+    box-shadow: none;
     transition: all 0.15s ease;
 }
 
 button.vde-flat:hover {
-    background-color: rgba(255, 255, 255, 0.09);
-    border-color: rgba(255, 255, 255, 0.12);
+    background-color: rgba(255, 255, 255, 0.10);
+    border-color: rgba(255, 255, 255, 0.14);
 }
 
 button.vde-flat:active {
@@ -73,6 +96,7 @@ button.vde-accent {
     min-width: 0;
     min-height: 28px;
     background-color: #0284c7;
+    background-image: none;
     border: 1px solid #38bdf8;
     border-radius: 6px;
     padding: 4px 12px;
@@ -89,7 +113,7 @@ _css_applied = False
 
 
 def apply_vde_css(extra_css=b""):
-    """Load base Fluent CSS once, plus any component-specific CSS."""
+    """Load base Fluent CSS at USER priority so it cleanly overrides global gtk.css."""
     global _css_applied
     screen = Gdk.Screen.get_default()
     if not screen:
@@ -98,14 +122,14 @@ def apply_vde_css(extra_css=b""):
         base_provider = Gtk.CssProvider()
         base_provider.load_from_data(BASE_FLUENT_CSS)
         Gtk.StyleContext.add_provider_for_screen(
-            screen, base_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            screen, base_provider, Gtk.STYLE_PROVIDER_PRIORITY_USER
         )
         _css_applied = True
     if extra_css:
         provider = Gtk.CssProvider()
         provider.load_from_data(extra_css if isinstance(extra_css, bytes) else extra_css.encode("utf-8"))
         Gtk.StyleContext.add_provider_for_screen(
-            screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1
+            screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1
         )
 
 
@@ -141,6 +165,8 @@ def setup_layer_shell(window, layer="top", anchors=(), margins=None, exclusive=F
     if not HAS_LAYER_SHELL or GtkLayerShell is None:
         return False
     try:
+        if hasattr(GtkLayerShell, "is_supported") and not GtkLayerShell.is_supported():
+            return False
         GtkLayerShell.init_for_window(window)
         layer_map = {
             "background": GtkLayerShell.Layer.BACKGROUND,

@@ -158,6 +158,11 @@ def attach_mica(
             cr.stroke()
             cr.restore()
 
-        return False
+        # Propagate draw to child and return True so GTK's default CSS window
+        # background renderer does not overwrite our Mica surface with transparent.
+        child = widget.get_child()
+        if child is not None:
+            widget.propagate_draw(child, cr)
+        return True
 
     window.connect("draw", _on_draw)

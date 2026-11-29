@@ -136,17 +136,19 @@ button.task-item-btn:hover {
 }
 
 button.show-desktop-strip {
-    min-width: 4px;
+    min-width: 6px;
     min-height: 28px;
     padding: 0;
-    margin: 6px 1px 6px 4px;
-    background: rgba(255, 255, 255, 0.16);
-    border-radius: 2px;
+    margin: 6px 2px 6px 6px;
+    background-color: rgba(255, 255, 255, 0.22);
+    background-image: none;
+    border-radius: 3px;
     border: none;
+    box-shadow: none;
 }
 
 button.show-desktop-strip:hover {
-    background: #38bdf8;
+    background-color: #38bdf8;
 }
 
 /* Start Menu & Quick Settings */
@@ -525,6 +527,37 @@ class QuickSettingsOverlay(Gtk.Window):
             self.hide()
 
 
+def make_fluent_start_logo(size=20):
+    """Draw a crisp 4-pane Windows 11 / VDE Fluent logo via Cairo (never squished)."""
+    da = Gtk.DrawingArea()
+    da.set_size_request(size, size)
+
+    def _draw(_w, cr):
+        pad = 2.0
+        gap = 2.0
+        cell = (size - 2 * pad - gap) / 2.0
+        colors = [
+            (0.22, 0.74, 0.97, 1.0),  # top-left sky blue
+            (0.35, 0.80, 0.98, 1.0),  # top-right light cyan
+            (0.08, 0.58, 0.88, 1.0),  # bottom-left fluent blue
+            (0.16, 0.68, 0.94, 1.0),  # bottom-right cyan
+        ]
+        coords = [
+            (pad, pad),
+            (pad + cell + gap, pad),
+            (pad, pad + cell + gap),
+            (pad + cell + gap, pad + cell + gap),
+        ]
+        for (x, y), col in zip(coords, colors):
+            cr.set_source_rgba(*col)
+            cr.rectangle(x, y, cell, cell)
+            cr.fill()
+        return True
+
+    da.connect("draw", _draw)
+    return da
+
+
 class TaskbarWindow(Gtk.Window):
     def __init__(self, shell):
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
@@ -575,7 +608,7 @@ class TaskbarWindow(Gtk.Window):
 
         start_btn = Gtk.Button()
         start_btn.get_style_context().add_class("start-btn")
-        start_btn.add(load_icon("vde", 22, "start-here"))
+        start_btn.add(make_fluent_start_logo(20))
         start_btn.set_tooltip_text("Start Menu (Win)")
         start_btn.connect("clicked", lambda *_: self.shell.toggle_start())
         center.pack_start(start_btn, False, False, 0)
@@ -613,11 +646,11 @@ class TaskbarWindow(Gtk.Window):
 
         qs_btn = Gtk.Button()
         qs_btn.get_style_context().add_class("vde-flat")
-        qs_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        self.net_lbl = Gtk.Label(label="🌐")
-        self.vol_lbl = Gtk.Label(label="🔊")
-        self.bat_lbl = Gtk.Label(label="🔋")
-        for w in (self.net_lbl, self.vol_lbl, self.bat_lbl):
+        qs_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.net_icon = load_icon("wifi", 16, "network-wireless")
+        self.vol_icon = load_icon("volume", 16, "audio-volume-high")
+        self.bat_icon = load_icon("battery", 16, "battery")
+        for w in (self.net_icon, self.vol_icon, self.bat_icon):
             qs_box.pack_start(w, False, False, 0)
         qs_btn.add(qs_box)
         qs_btn.set_tooltip_text("Quick Settings (Win+A)")
@@ -667,21 +700,8 @@ class TaskbarWindow(Gtk.Window):
         return True
 
     def _update_status(self):
-        online = False
-        try:
-            for iface in os.listdir("/sys/class/net"):
-                if iface == "lo":
-                    continue
-                cf = f"/sys/class/net/{iface}/carrier"
-                if os.path.exists(cf) and open(cf).read().strip() == "1":
-                    online = True
-                    break
-        except Exception:
-            online = True
-        self.net_lbl.set_text("🌐" if online else "⚠")
-
         bats = glob.glob("/sys/class/power_supply/BAT*")
-        self.bat_lbl.set_visible(bool(bats))
+        self.bat_icon.set_visible(bool(bats))
         return True
 
     def _update_indicators(self):

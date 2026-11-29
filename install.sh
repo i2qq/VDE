@@ -418,6 +418,7 @@ case "$PKG_MGR" in
             python3 python3-gi gir1.2-gtk-3.0 \
             pipewire wireplumber wayland-protocols \
             libgl1-mesa-dri brightnessctl grim slurp wl-clipboard polkitd xdg-utils
+        apt_run install -y --no-install-recommends gir1.2-gtk-layer-shell-0.1 libgtk-layer-shell0 2>/dev/null || true
         ;;
     zypper)
         echo -e "${C_CYAN}>> Installing openSUSE packages via zypper...${C_RESET}"

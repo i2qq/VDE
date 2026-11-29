@@ -1,7 +1,7 @@
 """
 VDE Interactive Desktop / Home Screen Layer (Layer.BACKGROUND).
-Renders the desktop wallpaper (cover-scaled), Windows-style Desktop Icons
-(This PC, Recycle Bin, plus live ~/Desktop files/folders/.desktop shortcuts),
+Renders the desktop wallpaper (cover-scaled), Windows-style vertical columns
+of borderless Desktop Icons (This PC, Recycle Bin, plus ~/Desktop items),
 and a Fluent Dark Mica right-click context menu.
 """
 
@@ -30,30 +30,32 @@ window.vde-desktop {
 }
 
 button.desktop-icon {
-    min-width: 76px;
-    min-height: 76px;
-    background: transparent;
+    min-width: 78px;
+    min-height: 78px;
+    background-color: transparent;
+    background-image: none;
     border: 1px solid transparent;
-    border-radius: 8px;
+    border-radius: 6px;
     padding: 6px 4px;
+    box-shadow: none;
     transition: all 0.12s ease;
 }
 
 button.desktop-icon:hover {
-    background-color: rgba(255, 255, 255, 0.12);
-    border-color: rgba(255, 255, 255, 0.22);
+    background-color: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.24);
 }
 
 button.desktop-icon.selected {
-    background-color: rgba(56, 189, 248, 0.24);
-    border-color: rgba(56, 189, 248, 0.65);
+    background-color: rgba(56, 189, 248, 0.28);
+    border-color: rgba(56, 189, 248, 0.70);
 }
 
 .desktop-icon-label {
     font-size: 11px;
     font-weight: 500;
     color: #ffffff;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
 }
 
 menu.vde-ctx-menu {
@@ -75,6 +77,9 @@ menu.vde-ctx-menu menuitem:hover {
     color: #ffffff;
 }
 """
+
+ICONS_PER_COLUMN = 6
+HIDDEN_DESKTOP_NAMES = {"launch vde", "vde-launch", "vde"}
 
 
 def _find_wallpaper():
@@ -103,7 +108,6 @@ def _parse_desktop_exec(path):
                     icon = line.split("=", 1)[1].strip()
                 elif line.startswith("Exec=") and not exec_cmd:
                     raw = line.split("=", 1)[1].strip()
-                    # Strip freedesktop field codes (%u, %f, %F, %U)
                     exec_cmd = " ".join(p for p in raw.split() if not p.startswith("%"))
     except OSError:
         pass
@@ -146,25 +150,21 @@ class DesktopWindow(Gtk.Window):
 
         self.connect("draw", self._on_draw_wallpaper)
 
-        # EventBox catches right-clicks and empty-area deselection
         event_box = Gtk.EventBox()
         event_box.set_visible_window(False)
         event_box.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
         event_box.connect("button-press-event", self._on_bg_click)
         self.add(event_box)
 
-        # Icon Grid (vertical columns like Windows Desktop)
-        self.icon_grid = Gtk.FlowBox()
-        self.icon_grid.set_orientation(Gtk.Orientation.VERTICAL)
-        self.icon_grid.set_selection_mode(Gtk.SelectionMode.NONE)
-        self.icon_grid.set_row_spacing(10)
-        self.icon_grid.set_column_spacing(10)
+        # Deterministic Windows-style vertical columns down the left edge
+        self.icon_grid = Gtk.Grid()
+        self.icon_grid.set_row_spacing(8)
+        self.icon_grid.set_column_spacing(8)
         self.icon_grid.set_halign(Gtk.Align.START)
         self.icon_grid.set_valign(Gtk.Align.START)
         self.icon_grid.set_margin_top(16)
-        self.icon_grid.set_margin_left(16)
+        self.icon_grid.set_margin_left(14)
         self.icon_grid.set_margin_bottom(64)
-        self.icon_grid.set_max_children_per_line(8)
         event_box.add(self.icon_grid)
 
         self.refresh_icons(force=True)
@@ -207,6 +207,7 @@ class DesktopWindow(Gtk.Window):
         w, h = alloc.width, alloc.height
         if w <= 0 or h <= 0:
             return False
+        cr.save()
         surf = self._get_wallpaper_surface(w, h)
         if surf is not None:
             cr.set_source_surface(surf, 0, 0)
@@ -214,7 +215,12 @@ class DesktopWindow(Gtk.Window):
         else:
             cr.set_source_rgb(0.09, 0.09, 0.11)
             cr.paint()
-        return False
+        cr.restore()
+
+        child = widget.get_child()
+        if child is not None:
+            widget.propagate_draw(child, cr)
+        return True
 
     def invalidate_wallpaper(self):
         self._wp_surface = None
@@ -237,7 +243,7 @@ class DesktopWindow(Gtk.Window):
         lbl = Gtk.Label(label=label)
         lbl.get_style_context().add_class("desktop-icon-label")
         lbl.set_ellipsize(3)
-        lbl.set_max_width_chars(12)
+        lbl.set_max_width_chars(11)
         lbl.set_justify(Gtk.Justification.CENTER)
         box.pack_start(lbl, False, False, 0)
         btn.add(box)
@@ -272,38 +278,43 @@ class DesktopWindow(Gtk.Window):
         for child in self.icon_grid.get_children():
             self.icon_grid.remove(child)
 
-        # Built-in Windows-style Desktop Icons
-        builtins = [
+        items = [
             ("This PC", "crossmanager", "system-file-manager", lambda: self._spawn("/usr/local/bin/crossmanager")),
             ("Recycle Bin", "crossbin", "user-trash", lambda: self._spawn("/usr/local/bin/crossbin")),
             ("Terminal", "crossminal", "utilities-terminal", lambda: self._spawn("/usr/local/bin/crossminal")),
         ]
-        for label, icon, fb, cb in builtins:
-            self.icon_grid.add(self._make_icon_button(label, icon, fb, cb))
+        seen = {"this pc", "recycle bin", "terminal", "crossbin", "crossminal", "crossmanager"}
 
-        # User ~/Desktop items
         for entry in entries:
             full_path = os.path.join(self._desktop_dir, entry)
             if os.path.isdir(full_path):
-                btn = self._make_icon_button(
+                items.append((
                     entry,
                     "folder",
                     "app-files",
                     lambda p=full_path: subprocess.Popen(["/usr/local/bin/crossmanager", p], start_new_session=True),
-                )
+                ))
             elif entry.endswith(".desktop"):
                 name, icon, exec_cmd = _parse_desktop_exec(full_path)
+                low = name.lower()
+                if low in seen or low in HIDDEN_DESKTOP_NAMES or "launch vde" in low:
+                    continue
+                seen.add(low)
                 cb = (lambda c=exec_cmd: subprocess.Popen(c, shell=True, start_new_session=True)) if exec_cmd else (lambda: None)
-                btn = self._make_icon_button(name, icon, "application-x-executable", cb)
+                items.append((name, icon, "application-x-executable", cb))
             else:
                 icon = "text-x-generic" if entry.endswith((".txt", ".md", ".py", ".sh")) else "application-x-executable"
-                btn = self._make_icon_button(
+                items.append((
                     entry,
                     icon,
                     "text-editor",
                     lambda p=full_path: subprocess.Popen(["xdg-open", p], start_new_session=True),
-                )
-            self.icon_grid.add(btn)
+                ))
+
+        for idx, (label, icon, fb, cb) in enumerate(items):
+            col = idx // ICONS_PER_COLUMN
+            row = idx % ICONS_PER_COLUMN
+            self.icon_grid.attach(self._make_icon_button(label, icon, fb, cb), col, row, 1, 1)
 
         self.icon_grid.show_all()
 
@@ -348,12 +359,12 @@ class DesktopWindow(Gtk.Window):
         menu = Gtk.Menu()
         menu.get_style_context().add_class("vde-ctx-menu")
         items = [
-            ("📁  New Folder", lambda *_: self._create_new_item(is_dir=True)),
-            ("📄  New Text Document", lambda *_: self._create_new_item(is_dir=False)),
+            ("New Folder", lambda *_: self._create_new_item(is_dir=True)),
+            ("New Text Document", lambda *_: self._create_new_item(is_dir=False)),
             (None, None),
-            ("💻  Open in Terminal", lambda *_: self._spawn("/usr/local/bin/crossminal")),
-            ("⚙   Personalize (Crossings)", lambda *_: self._spawn("/usr/local/bin/crossings")),
-            ("🔄  Refresh Desktop", lambda *_: (self.invalidate_wallpaper(), self.refresh_icons(force=True))),
+            ("Open in Terminal", lambda *_: self._spawn("/usr/local/bin/crossminal")),
+            ("Personalize (Crossings)", lambda *_: self._spawn("/usr/local/bin/crossings")),
+            ("Refresh Desktop", lambda *_: (self.invalidate_wallpaper(), self.refresh_icons(force=True))),
         ]
         for label, cb in items:
             if label is None:
