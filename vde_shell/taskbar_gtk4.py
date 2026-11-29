@@ -53,7 +53,7 @@ MATERIAL_BG = {
 }
 
 PINNED_APPS = [
-    ("vde", "Start", "apps", "__start__", None),
+    ("vde", "Start", "vde_logo", "__start__", None),
     ("crossminal", "Terminal", "terminal", "/usr/local/bin/crossminal", "crossminal"),
     ("crossmanager", "Files", "folder", "/usr/local/bin/crossmanager", "crossmanager"),
     ("crosspad", "Notepad", "notepad", "/usr/local/bin/crosspad", "crosspad"),
@@ -149,13 +149,18 @@ button.tb-tray-btn:hover {{
 
 
 def _load_app_icon(name: str, size: int = 24) -> Gtk.Image:
-    for ext in ("svg", "png"):
-        cand = os.path.join(ASSETS_ICONS, f"{name}.{ext}")
-        if os.path.isfile(cand):
-            img = Gtk.Image.new_from_file(cand)
-            img.set_pixel_size(size)
-            return img
+    parent_icons = os.path.dirname(ASSETS_ICONS)
+    search_names = [name, "vde", "apps"] if name == "vde_logo" else [name]
+    for base_dir in (ASSETS_ICONS, parent_icons):
+        for nm in search_names:
+            for ext in ("svg", "png"):
+                cand = os.path.join(base_dir, f"{nm}.{ext}")
+                if os.path.isfile(cand):
+                    img = Gtk.Image.new_from_file(cand)
+                    img.set_pixel_size(size)
+                    return img
     fallback = {
+        "vde_logo": "view-app-grid-symbolic",
         "apps": "view-app-grid-symbolic",
         "terminal": "utilities-terminal-symbolic",
         "folder": "system-file-manager-symbolic",

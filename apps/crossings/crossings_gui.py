@@ -422,9 +422,10 @@ class CrossingsApp(Gtk.Window):
         self.get_style_context().add_class("crossings-win")
         self.connect("destroy", Gtk.main_quit)
 
-        # Headerbar with centered search bar
+        # Headerbar with centered search bar and explicit ─ □ ✕ controls
         hb = Gtk.HeaderBar()
         hb.set_show_close_button(True)
+        hb.set_decoration_layout(":minimize,maximize,close")
         hb.get_style_context().add_class("crossings-hdr")
         self.set_titlebar(hb)
 
@@ -474,22 +475,22 @@ class CrossingsApp(Gtk.Window):
         scroll.add(nav_list)
 
         sections = [
-            (None, [("home", "Home", "go-home")]),
+            (None, [("home", "Home", "go-home-symbolic")]),
             ("Device", [
-                ("display", "Display", "video-display"),
-                ("sound", "Sound & Audio", "audio-volume-high"),
-                ("power", "Power & Battery", "system-shutdown"),
+                ("display", "Display", "video-display-symbolic"),
+                ("sound", "Sound & Audio", "audio-volume-high-symbolic"),
+                ("power", "Power & Battery", "battery-good-symbolic"),
             ]),
             ("Connectivity", [
-                ("network", "Network & Bluetooth", "network-wireless"),
+                ("network", "Network & Bluetooth", "network-wireless-symbolic"),
             ]),
             ("Appearance", [
-                ("personalization", "Personalization", "applications-graphics"),
-                ("taskbar", "Taskbar & Desktop", "preferences-desktop"),
+                ("personalization", "Personalization", "applications-graphics-symbolic"),
+                ("taskbar", "Taskbar & Desktop", "view-grid-symbolic"),
             ]),
             ("System", [
-                ("privacy", "Privacy & Security", "security-high"),
-                ("about", "About VDE", "dialog-information"),
+                ("privacy", "Privacy & Security", "security-high-symbolic"),
+                ("about", "About VDE", "dialog-information-symbolic"),
             ]),
         ]
 
@@ -850,6 +851,12 @@ class CrossingsApp(Gtk.Window):
 
         self.stack.add_named(scrolled, "privacy")
 
+    def _detect_compositor(self):
+        for proc, label in (("wayfire", "Wayfire (GPU Acrylic Blur)"), ("Hyprland", "Hyprland Mode"), ("labwc", "Labwc (Fallback)")):
+            if subprocess.call(["pgrep", "-x", proc], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0:
+                return label
+        return "Wayland"
+
     def _build_about_page(self):
         scrolled, col = _make_page_container("About VDE")
 
@@ -859,7 +866,7 @@ class CrossingsApp(Gtk.Window):
             ("Processor", _get_cpu_model()),
             ("Memory", _get_mem_summary()),
             ("Kernel", f"{platform.system()} {platform.release()}"),
-            ("Desktop Environment", "Victorious Desktop Environment (VDE v2) on Labwc"),
+            ("Desktop Environment", f"Victorious Desktop Environment (VDE v3) on {self._detect_compositor()}"),
             ("License", "Vopple Public License (VPL) v2.0"),
         ):
             vl = Gtk.Label(label=val, xalign=1)
