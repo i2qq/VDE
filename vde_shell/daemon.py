@@ -1026,6 +1026,14 @@ class VDEShellDaemon:
 
 
 def main():
+    import time as _time
+    # Retry Gtk.init_check briefly if compositor socket is still settling
+    for _ in range(10):
+        ok, _ = Gtk.init_check(sys.argv)
+        if ok:
+            break
+        _time.sleep(0.4)
+
     GLib.set_prgname("vde-bar")
     GLib.set_application_name("VDE Shell")
     daemon = VDEShellDaemon()

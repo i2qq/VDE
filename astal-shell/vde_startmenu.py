@@ -304,13 +304,12 @@ class StartMenuWindow(Gtk.Window):
         self.set_keep_above(True)
         self.get_style_context().add_class("start-menu")
 
-        # Enable RGBA visual for translucent acrylic surface
+        # Use CSS dark background (do not set_app_paintable without a Cairo draw handler)
         screen = self.get_screen()
         if screen:
             visual = screen.get_rgba_visual()
             if visual:
                 self.set_visual(visual)
-                self.set_app_paintable(True)
 
         # Position window centered at bottom, above taskbar
         if HAS_LAYER_SHELL:

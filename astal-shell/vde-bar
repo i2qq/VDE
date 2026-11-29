@@ -23,15 +23,22 @@ for cand in \
     fi
 done
 
+# Wait up to 5s for the Wayland compositor socket to be ready (prevents Gtk init race on Pixman fallback)
+WAITED=0
+while [ -n "$WAYLAND_DISPLAY" ] && [ -n "$XDG_RUNTIME_DIR" ] && [ ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] && [ "$WAITED" -lt 10 ]; do
+    sleep 0.5
+    WAITED=$((WAITED + 1))
+done
+
 # 1. Primary: VDE v2 Unified Shell Daemon (Desktop + Taskbar + Start Menu + Quick Settings)
 if [ -f "$DAEMON_PY" ] && command -v python3 >/dev/null 2>&1; then
     FAIL_COUNT=0
-    while [ "$FAIL_COUNT" -lt 3 ]; do
+    while [ "$FAIL_COUNT" -lt 6 ]; do
         START_TS=$(date +%s)
         if [ -n "$LAYER_SO" ]; then
-            LD_PRELOAD="$LAYER_SO" python3 "$DAEMON_PY" "$@" 2>/tmp/vde_shell.log
+            LD_PRELOAD="$LAYER_SO" GDK_BACKEND=wayland python3 "$DAEMON_PY" "$@" 2>/tmp/vde_shell.log
         else
-            python3 "$DAEMON_PY" "$@" 2>/tmp/vde_shell.log
+            GDK_BACKEND=wayland,x11 python3 "$DAEMON_PY" "$@" 2>/tmp/vde_shell.log
         fi
         EXIT_CODE=$?
         END_TS=$(date +%s)
