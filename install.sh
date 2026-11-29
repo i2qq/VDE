@@ -258,17 +258,17 @@ CORE_COMPONENTS=(
     "compositor/menu.xml"
     "compositor/foot.ini"
     "compositor/vde-session"
-    "astal-shell/waybar_config.jsonc"
-    "astal-shell/waybar_safe_config.jsonc"
-    "astal-shell/waybar_style.css"
-    "astal-shell/vde_startmenu.py"
-    "astal-shell/vde_quicksettings.py"
-    "astal-shell/vde_taskbar.py"
+    "compositor/wayfire.ini"
+    "compositor/hyprland.conf"
+    "compositor/gtk4.css"
+    "compositor/autostart"
     "vde_ui/__init__.py"
     "vde_ui/theme.py"
     "vde_ui/mica.py"
     "vde_ui/prefs.py"
     "vde_ui/anim.py"
+    "vde_shell/vde-bar"
+    "vde_shell/taskbar_gtk4.py"
     "vde_shell/daemon.py"
     "vde_shell/desktop.py"
     "vde_shell/ctl.py"
@@ -411,18 +411,20 @@ case "$PKG_MGR" in
         fi
         apt_run update -y
         apt_run install -y --no-install-recommends \
-            labwc waybar swaybg wofi foot xterm pcmanfm \
-            python3 python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-vte-2.91 gir1.2-gtklayershell-0.1 \
+            wayfire labwc swaybg wofi foot xterm pcmanfm \
+            python3 python3-gi python3-gi-cairo \
+            gir1.2-gtk-4.0 libgtk4-layer-shell0 gir1.2-gtk4layershell-1.0 \
+            gir1.2-gtk-3.0 gir1.2-vte-2.91 gir1.2-gtklayershell-0.1 \
             espeak-ng pipewire wireplumber pulseaudio-utils \
             wayland-protocols libgl1-mesa-dri libglib2.0-bin \
             brightnessctl grim slurp wl-clipboard polkitd xdg-utils \
             dbus-x11 fonts-dejavu-core fonts-font-awesome fonts-noto-color-emoji libnotify-bin 2>/dev/null || \
         apt_run install -y --no-install-recommends \
-            labwc waybar swaybg wofi foot xterm pcmanfm \
+            labwc swaybg wofi foot xterm pcmanfm \
             python3 python3-gi gir1.2-gtk-3.0 \
             pipewire wireplumber wayland-protocols \
             libgl1-mesa-dri brightnessctl grim slurp wl-clipboard polkitd xdg-utils
-        apt_run install -y --no-install-recommends gir1.2-gtklayershell-0.1 libgtk-layer-shell0 python3-gi-cairo 2>/dev/null || true
+        apt_run install -y --no-install-recommends wayfire gir1.2-gtk-4.0 libgtk4-layer-shell0 gir1.2-gtk4layershell-1.0 gir1.2-gtklayershell-0.1 libgtk-layer-shell0 python3-gi-cairo 2>/dev/null || true
         ;;
     zypper)
         echo -e "${C_CYAN}>> Installing openSUSE packages via zypper...${C_RESET}"
@@ -586,9 +588,13 @@ if [ -d "$SRC_DIR/plymouth/vde" ]; then
     fi
 fi
 
-# 8. Deploy Labwc & Foot Configurations
-echo -e "${C_CYAN}>> [3/5] Configuring Labwc compositor & Foot terminal...${C_RESET}"
-mkdir -p /etc/xdg/labwc /usr/share/themes/VDE-Dark/openbox-3
+# 8. Deploy Wayfire, Hyprland Mode, Labwc Fallback & GTK4/GTK3 Configs
+echo -e "${C_CYAN}>> [3/5] Configuring Wayfire compositor, Hyprland Mode & GTK4 styling...${C_RESET}"
+mkdir -p /etc/xdg/vde /etc/xdg/hypr /etc/xdg/labwc /usr/share/themes/VDE-Dark/openbox-3
+cp -f "$SRC_DIR/compositor/wayfire.ini" /etc/xdg/wayfire.ini
+cp -f "$SRC_DIR/compositor/hyprland.conf" /etc/xdg/hypr/hyprland.conf
+cp -f "$SRC_DIR/compositor/autostart" /etc/xdg/vde/autostart
+chmod +x /etc/xdg/vde/autostart
 cp -f "$SRC_DIR/compositor/rc.xml" /etc/xdg/labwc/rc.xml
 cp -f "$SRC_DIR/compositor/themerc" /usr/share/themes/VDE-Dark/openbox-3/themerc
 cp -f "$SRC_DIR/compositor/themerc" /etc/xdg/labwc/themerc-override
@@ -597,9 +603,19 @@ cp -f "$SRC_DIR/compositor/autostart" /etc/xdg/labwc/autostart
 cp -f "$SRC_DIR/compositor/menu.xml" /etc/xdg/labwc/menu.xml 2>/dev/null || true
 chmod +x /etc/xdg/labwc/autostart
 
-# Deploy Global GTK 3 Theme & Controls Configuration (Window Buttons & Icons)
-echo -e "${C_CYAN}>> Configuring GTK window controls & dark styling...${C_RESET}"
-mkdir -p /etc/gtk-3.0
+# Deploy Global GTK 4 & GTK 3 Theme + ─ □ ✕ Window Controls
+echo -e "${C_CYAN}>> Configuring GTK4/GTK3 window controls (:minimize,maximize,close) & dark Acrylic styling...${C_RESET}"
+mkdir -p /etc/gtk-4.0 /etc/gtk-3.0
+cat << 'EOF' > /etc/gtk-4.0/settings.ini
+[Settings]
+gtk-icon-theme-name = Adwaita
+gtk-font-name = Segoe UI Variable Text 10
+gtk-application-prefer-dark-theme = true
+gtk-decoration-layout = :minimize,maximize,close
+EOF
+if [ -f "$SRC_DIR/compositor/gtk4.css" ]; then
+    cp -f "$SRC_DIR/compositor/gtk4.css" /etc/gtk-4.0/gtk.css
+fi
 cat << 'EOF' > /etc/gtk-3.0/settings.ini
 [Settings]
 gtk-theme-name = Adwaita-dark
@@ -625,9 +641,20 @@ if [ -n "$USER_HOME" ]; then
     cp -f /etc/xdg/labwc/* "$USER_LABWC/" 2>/dev/null || true
     chmod +x "$USER_LABWC/autostart" 2>/dev/null || true
 
+    cp -f /etc/xdg/wayfire.ini "$USER_HOME/.config/wayfire.ini" 2>/dev/null || true
+    mkdir -p "$USER_HOME/.config/hypr"
+    cp -f /etc/xdg/hypr/hyprland.conf "$USER_HOME/.config/hypr/hyprland.conf" 2>/dev/null || true
+
     USER_FOOT="$USER_HOME/.config/foot"
     mkdir -p "$USER_FOOT"
     cp -f /etc/xdg/foot/* "$USER_FOOT/" 2>/dev/null || true
+
+    USER_GTK4="$USER_HOME/.config/gtk-4.0"
+    mkdir -p "$USER_GTK4"
+    cp -f /etc/gtk-4.0/settings.ini "$USER_GTK4/settings.ini" 2>/dev/null || true
+    if [ -f "/etc/gtk-4.0/gtk.css" ]; then
+        cp -f /etc/gtk-4.0/gtk.css "$USER_GTK4/gtk.css" 2>/dev/null || true
+    fi
 
     USER_GTK="$USER_HOME/.config/gtk-3.0"
     mkdir -p "$USER_GTK"
@@ -661,7 +688,7 @@ chmod +x "${BIN_PREFIX}/vde-terminal"
 cp -f "$SRC_DIR/compositor/vde-display-toggle" "${BIN_PREFIX}/vde-display-toggle"
 chmod +x "${BIN_PREFIX}/vde-display-toggle"
 
-cp -f "$SRC_DIR/astal-shell/vde-bar" "${BIN_PREFIX}/vde-bar"
+cp -f "$SRC_DIR/vde_shell/vde-bar" "${BIN_PREFIX}/vde-bar"
 chmod +x "${BIN_PREFIX}/vde-bar"
 
 cp -f "$SRC_DIR/qt-launcher/vde-launcher" "${BIN_PREFIX}/vde-launcher"

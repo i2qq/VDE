@@ -1,26 +1,33 @@
 #!/usr/bin/env bash
-# VDE Standalone & Nested Session Initializer
-# Safely detects Linux TTY (direct DRM/KMS) vs active desktop (nested window)
+# ==============================================================================
+# Victorious Desktop Environment (VDE v3) — Session Initializer
+# Compositors: Wayfire (default) | Hyprland Mode (--hyprland) | Labwc fallback
+# ==============================================================================
 
 FORCE_DRM=false
+REQ_COMPOSITOR=""
 PASS_ARGS=()
+
 for arg in "$@"; do
-    if [ "$arg" = "--force-drm" ]; then
-        FORCE_DRM=true
-    else
-        PASS_ARGS+=("$arg")
-    fi
+    case "$arg" in
+        --force-drm) FORCE_DRM=true ;;
+        --wayfire)   REQ_COMPOSITOR="wayfire" ;;
+        --hyprland)  REQ_COMPOSITOR="hyprland" ;;
+        --labwc)     REQ_COMPOSITOR="labwc" ;;
+        *)           PASS_ARGS+=("$arg") ;;
+    esac
 done
 
-# 1. Desktop Environment Variables
+# 1. Desktop Environment Variables (VDE v3 + GTK4 CSD ─ □ ✕)
 export XDG_CURRENT_DESKTOP=VDE
 export XDG_SESSION_DESKTOP=VDE
 export XDG_SESSION_TYPE=wayland
 export QT_QPA_PLATFORM="wayland;xcb"
 export GDK_BACKEND="wayland,x11"
+export GTK_CSD=1
 export MOZ_ENABLE_WAYLAND=1
 
-# 2. Universal Rendering Options across hardware & VMs
+# 2. Universal Rendering Options across bare-metal GPUs & VirtualBox VMs
 export WLR_RENDERER=${WLR_RENDERER:-gles2}
 export WLR_RENDERER_ALLOW_SOFTWARE=1
 export WLR_NO_HARDWARE_CURSORS=1
@@ -41,44 +48,88 @@ if [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
     fi
 fi
 
-# 5. Detect whether we are inside an existing graphical session or on a raw Linux TTY
+# 5. Detect nested graphical window vs raw Linux TTY (DRM/KMS)
 IS_NESTED=false
 if [ "$FORCE_DRM" = false ] && { [ -n "$WAYLAND_DISPLAY" ] || [ -n "$DISPLAY" ]; }; then
     IS_NESTED=true
 else
     unset WAYLAND_DISPLAY
     unset DISPLAY
-    # Only stop display managers when running as root on a TTY (never trigger Polkit prompts)
     if [ "$(id -u)" -eq 0 ] && command -v systemctl >/dev/null 2>&1; then
         systemctl --no-ask-password stop gdm gdm3 lightdm sddm 2>/dev/null || true
     fi
 fi
 
+# 6. Resolve Compositor Choice (CLI flag > prefs.json > Wayfire > Hyprland > Labwc)
+if [ -z "$REQ_COMPOSITOR" ] && [ -f "$HOME/.config/vde/prefs.json" ] && command -v python3 >/dev/null 2>&1; then
+    REQ_COMPOSITOR=$(python3 -c 'import json,os; p=json.load(open(os.path.expanduser("~/.config/vde/prefs.json"))); print(p.get("compositor",""))' 2>/dev/null || true)
+fi
+
+CHOSEN=""
+if [ "$REQ_COMPOSITOR" = "hyprland" ] && command -v Hyprland >/dev/null 2>&1; then
+    CHOSEN="hyprland"
+elif [ "$REQ_COMPOSITOR" = "labwc" ] && command -v labwc >/dev/null 2>&1; then
+    CHOSEN="labwc"
+elif [ "$REQ_COMPOSITOR" = "wayfire" ] && command -v wayfire >/dev/null 2>&1; then
+    CHOSEN="wayfire"
+elif command -v wayfire >/dev/null 2>&1; then
+    CHOSEN="wayfire"
+elif command -v Hyprland >/dev/null 2>&1; then
+    CHOSEN="hyprland"
+elif command -v labwc >/dev/null 2>&1; then
+    CHOSEN="labwc"
+else
+    echo "[VDE Error] No supported Wayland compositor found (install wayfire, hyprland, or labwc)." >&2
+    exit 1
+fi
+
 echo "=========================================================="
-echo " Starting Victorious Desktop Environment (VDE)..."
+echo " Starting Victorious Desktop Environment (VDE v3)..."
 if [ "$IS_NESTED" = true ]; then
     echo " Mode: Nested Window (pass --force-drm on a TTY for bare DRM)"
 else
     echo " Mode: Standalone Direct DRM/KMS"
 fi
-echo " Compositor: Labwc (wlroots layer-shell)"
-echo " Shell: Windhawk Taskbar & VDE Fluent Start Menu"
+echo " Compositor: ${CHOSEN} (GPU Acrylic Blur + Animations)"
+echo " Shell: VDE v3 Hyper-Clean GTK4 Taskbar & Fluent Shell"
 echo " Settings: Crossings Hub"
-echo " Applications: VDE Fluent Suite"
 echo "=========================================================="
 
-# 6. Clean up any zombie shell/bar processes from a previous VDE session
-pkill -9 -f "vde_shell/daemon|vde-bar|vde_taskbar|waybar" 2>/dev/null || true
+# 7. Clean up any stale shell/taskbar processes from a previous session
+pkill -9 -f "vde_shell/taskbar_gtk4|vde_shell/daemon|vde-bar|vde_taskbar|waybar" 2>/dev/null || true
 rm -f "$HOME/.cache/vde/shell.sock" 2>/dev/null || true
-trap 'pkill -TERM -f "vde_shell/daemon|vde-bar|vde_taskbar|waybar" 2>/dev/null || true' EXIT
+trap 'pkill -TERM -f "vde_shell/taskbar_gtk4|vde_shell/daemon|vde-bar|vde_taskbar|waybar" 2>/dev/null || true' EXIT
 
-# 7. Launch Labwc Compositor
-labwc "${PASS_ARGS[@]}"
-EXIT_CODE=$?
-
-# If GLES2 hardware rendering exited with error, fallback to Pixman software renderer
-if [ $EXIT_CODE -ne 0 ]; then
-    echo ">> [VDE] GLES2 renderer exited with code $EXIT_CODE. Retrying with Pixman software renderer..."
-    export WLR_RENDERER=pixman
-    exec labwc "${PASS_ARGS[@]}"
-fi
+# 8. Launch Selected Compositor
+case "$CHOSEN" in
+    wayfire)
+        WF_CFG="$HOME/.config/wayfire.ini"
+        [ ! -f "$WF_CFG" ] && WF_CFG="/etc/xdg/wayfire.ini"
+        wayfire -c "$WF_CFG" "${PASS_ARGS[@]}"
+        EXIT_CODE=$?
+        if [ $EXIT_CODE -ne 0 ]; then
+            echo ">> [VDE] Wayfire GLES2 exited ($EXIT_CODE); retrying with software renderer..."
+            export LIBGL_ALWAYS_SOFTWARE=1
+            wayfire -c "$WF_CFG" "${PASS_ARGS[@]}"
+            EXIT_CODE=$?
+            if [ $EXIT_CODE -ne 0 ] && command -v labwc >/dev/null 2>&1; then
+                echo ">> [VDE] Falling back to Labwc..."
+                export WLR_RENDERER=pixman
+                exec labwc "${PASS_ARGS[@]}"
+            fi
+        fi
+        ;;
+    hyprland)
+        HYPR_CFG="$HOME/.config/hypr/hyprland.conf"
+        [ ! -f "$HYPR_CFG" ] && HYPR_CFG="/etc/xdg/hypr/hyprland.conf"
+        exec Hyprland -c "$HYPR_CFG" "${PASS_ARGS[@]}"
+        ;;
+    labwc)
+        labwc "${PASS_ARGS[@]}"
+        EXIT_CODE=$?
+        if [ $EXIT_CODE -ne 0 ]; then
+            export WLR_RENDERER=pixman
+            exec labwc "${PASS_ARGS[@]}"
+        fi
+        ;;
+esac

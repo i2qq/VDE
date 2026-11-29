@@ -1,0 +1,86 @@
+#!/bin/sh
+# ==============================================================================
+# VDE v3 Unified Shell Runner
+# Primary: Hyper-Clean GTK4 Layer-Shell Taskbar + VDE Overlay Daemon
+# Fallback: Unified GTK3 Daemon (zero legacy Waybar / astal-shell clutter)
+# ==============================================================================
+
+SCRIPT_DIR="$(dirname "$(realpath "$0" 2>/dev/null || readlink -f "$0" 2>/dev/null || echo "$0")")"
+SHELL_DIR="/usr/share/vde/vde_shell"
+[ -f "$SCRIPT_DIR/taskbar_gtk4.py" ] && SHELL_DIR="$SCRIPT_DIR"
+
+TASKBAR_GTK4="$SHELL_DIR/taskbar_gtk4.py"
+DAEMON_PY="$SHELL_DIR/daemon.py"
+
+find_so() {
+    for cand in \
+        "/usr/lib/x86_64-linux-gnu/$1" \
+        "/usr/lib/aarch64-linux-gnu/$1" \
+        "/usr/lib64/$1" \
+        "/usr/lib/$1"; do
+        if [ -f "$cand" ]; then
+            echo "$cand"
+            return 0
+        fi
+    done
+    return 1
+}
+
+GTK4_LAYER_SO="$(find_so libgtk4-layer-shell.so.0 || true)"
+GTK3_LAYER_SO="$(find_so libgtk-layer-shell.so.0 || true)"
+
+# Wait up to 5s for Wayland compositor socket
+WAITED=0
+while [ -n "$WAYLAND_DISPLAY" ] && [ -n "$XDG_RUNTIME_DIR" ] && [ ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] && [ "$WAITED" -lt 10 ]; do
+    sleep 0.5
+    WAITED=$((WAITED + 1))
+done
+
+# Check if GTK4 + Gtk4LayerShell bindings are usable
+HAS_GTK4_LS=false
+if [ -f "$TASKBAR_GTK4" ] && [ -n "$GTK4_LAYER_SO" ] && \
+   LD_PRELOAD="$GTK4_LAYER_SO" python3 -c "import gi; gi.require_version('Gtk','4.0'); gi.require_version('Gtk4LayerShell','1.0'); from gi.repository import Gtk, Gtk4LayerShell" 2>/dev/null; then
+    HAS_GTK4_LS=true
+fi
+
+if [ "$HAS_GTK4_LS" = true ]; then
+    # Launch Hyper-Clean GTK4 Frosted-Glass Taskbar in background
+    (
+        FAILS=0
+        while [ "$FAILS" -lt 6 ]; do
+            START_TS=$(date +%s)
+            LD_PRELOAD="$GTK4_LAYER_SO" GDK_BACKEND=wayland python3 "$TASKBAR_GTK4" 2>/tmp/vde_taskbar_gtk4.log
+            EC=$?
+            ELAPSED=$(( $(date +%s) - START_TS ))
+            if [ "$EC" -ne 0 ] && [ "$ELAPSED" -lt 3 ]; then
+                FAILS=$((FAILS + 1))
+            else
+                FAILS=0
+            fi
+            sleep 1
+        done
+    ) &
+
+    # Launch Overlay Daemon (Start Menu, Quick Settings, Calendar, Desktop Icons) without duplicate taskbar
+    if [ -f "$DAEMON_PY" ]; then
+        if [ -n "$GTK3_LAYER_SO" ]; then
+            exec env LD_PRELOAD="$GTK3_LAYER_SO" GDK_BACKEND=wayland python3 "$DAEMON_PY" --no-taskbar 2>/tmp/vde_shell.log
+        else
+            exec env GDK_BACKEND=wayland,x11 python3 "$DAEMON_PY" --no-taskbar 2>/tmp/vde_shell.log
+        fi
+    fi
+    wait
+    exit 0
+fi
+
+# Graceful fallback: run unified daemon with its built-in taskbar
+if [ -f "$DAEMON_PY" ]; then
+    if [ -n "$GTK3_LAYER_SO" ]; then
+        exec env LD_PRELOAD="$GTK3_LAYER_SO" GDK_BACKEND=wayland python3 "$DAEMON_PY" "$@" 2>/tmp/vde_shell.log
+    else
+        exec env GDK_BACKEND=wayland,x11 python3 "$DAEMON_PY" "$@" 2>/tmp/vde_shell.log
+    fi
+fi
+
+echo "[VDE Shell Error] No shell backend available." >&2
+exit 1

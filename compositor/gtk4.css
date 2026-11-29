@@ -1,0 +1,81 @@
+/* ==========================================================================
+   VDE v3 Global GTK4 Fluent Acrylic Theme
+   - Slim 30px titlebars with crisp ─ □ ✕ window controls
+   - Iced-style translucent frosted cards (blurred live by Wayfire / Hyprland)
+   - Zero massive GTK3 padding
+   ========================================================================== */
+
+window,
+window.background {
+    background-color: rgba(20, 24, 31, 0.78);
+    color: #f1f5f9;
+    border-radius: 10px;
+}
+
+headerbar {
+    min-height: 30px;
+    padding: 0 6px;
+    background-color: rgba(16, 20, 27, 0.72);
+    background-image: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: none;
+}
+
+headerbar .title {
+    font-size: 12px;
+    font-weight: 600;
+    color: #f1f5f9;
+}
+
+headerbar .subtitle {
+    font-size: 10px;
+    color: rgba(241, 245, 249, 0.6);
+}
+
+/* Crisp compact ─ □ ✕ window controls (no giant GTK buttons) */
+headerbar windowcontrols {
+    border-spacing: 2px;
+}
+
+headerbar windowcontrols > button {
+    min-width: 28px;
+    min-height: 24px;
+    padding: 0;
+    margin: 0;
+    border-radius: 5px;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    color: rgba(241, 245, 249, 0.85);
+    transition: background-color 120ms ease, color 120ms ease;
+}
+
+headerbar windowcontrols > button:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+}
+
+headerbar windowcontrols > button.close:hover {
+    background-color: #e11d48;
+    color: #ffffff;
+}
+
+/* Compact buttons & frosted bento cards */
+button {
+    min-height: 26px;
+    padding: 3px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+}
+
+.vde-card {
+    background-color: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 10px;
+    padding: 10px 12px;
+}
+
+.vde-card:hover {
+    background-color: rgba(255, 255, 255, 0.09);
+    border-color: rgba(255, 255, 255, 0.16);
+}

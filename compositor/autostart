@@ -1,28 +1,27 @@
 #!/bin/sh
-# VDE (Victorious Desktop Environment) Autostart Script
-# Executed by Labwc compositor on startup
+# VDE v3 Universal Autostart Script (Wayfire / Hyprland / Labwc)
 
 VDE_DIR="$(dirname "$0")"
 
 # 1. Source Environment
 if [ -f "$VDE_DIR/environment" ]; then
     . "$VDE_DIR/environment"
+elif [ -f "/etc/xdg/labwc/environment" ]; then
+    . "/etc/xdg/labwc/environment"
 fi
 
 # 2. Update D-Bus & systemd activation environment
 if command -v dbus-update-activation-environment >/dev/null 2>&1; then
     dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE 2>/dev/null || true
 fi
-
-# 3. Import environment into systemd if available
 if command -v systemctl >/dev/null 2>&1 && systemctl --user is-system-running >/dev/null 2>&1; then
     systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP 2>/dev/null || true
 fi
 
-# 4. Wallpaper Canvas Background
-WALLPAPER_COLOR="#18181b"
+# 3. Wallpaper Canvas Background
+WALLPAPER_COLOR="#0f172a"
 if [ -f "$HOME/.config/vde/wallpaper.color" ]; then
-    WALLPAPER_COLOR=$(cat "$HOME/.config/vde/wallpaper.color" 2>/dev/null || echo "#18181b")
+    WALLPAPER_COLOR=$(cat "$HOME/.config/vde/wallpaper.color" 2>/dev/null || echo "#0f172a")
 fi
 if command -v swaybg >/dev/null 2>&1; then
     pkill -9 -x swaybg 2>/dev/null || true
@@ -37,22 +36,19 @@ if command -v swaybg >/dev/null 2>&1; then
     fi
 fi
 
-# 5. Audio Infrastructure (PipeWire & WirePlumber)
+# 4. Audio Infrastructure (PipeWire & WirePlumber)
 pgrep -x pipewire >/dev/null 2>&1 || (command -v pipewire >/dev/null 2>&1 && pipewire &)
 pgrep -x wireplumber >/dev/null 2>&1 || (command -v wireplumber >/dev/null 2>&1 && wireplumber &)
 
-# Wait 1.2s for compositor Wayland socket & layer-shell protocol to settle
-sleep 1.2
+# Wait briefly for Wayland socket & layer-shell protocol to settle
+sleep 0.9
 
-# 6. Taskbar & Unified Shell (VDE v2 Mica Shell Daemon — always fresh per session)
-pkill -9 -f "vde_shell/daemon|vde-bar|vde_taskbar|waybar" 2>/dev/null || true
+# 5. Launch VDE v3 Hyper-Clean GTK4 Taskbar + Unified Shell
+pkill -9 -f "vde_shell/taskbar_gtk4|vde_shell/daemon|vde-bar|vde_taskbar|waybar" 2>/dev/null || true
 rm -f "$HOME/.cache/vde/shell.sock" 2>/dev/null || true
+
 if [ -x "/usr/local/bin/vde-bar" ]; then
     /usr/local/bin/vde-bar &
-elif [ -x "$VDE_DIR/../astal-shell/vde-bar" ]; then
-    "$VDE_DIR/../astal-shell/vde-bar" &
-elif [ -f "/usr/share/vde/vde_shell/daemon.py" ]; then
-    python3 /usr/share/vde/vde_shell/daemon.py &
-elif command -v waybar >/dev/null 2>&1; then
-    waybar -c /usr/share/vde/astal-shell/waybar_config.jsonc -s /usr/share/vde/astal-shell/waybar_style.css &
+elif [ -x "/usr/share/vde/vde_shell/vde-bar" ]; then
+    /usr/share/vde/vde_shell/vde-bar &
 fi

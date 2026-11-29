@@ -1155,9 +1155,10 @@ class VDEShellDaemon:
         animate_opacity(win, 0.0, 1.0, 220)
         GLib.timeout_add(600, lambda: (subprocess.Popen(cmd, shell=True), False)[1])
 
-    def run(self):
+    def run(self, show_taskbar=True):
         self.desktop.show_all()
-        self.taskbar.show_all()
+        if show_taskbar:
+            self.taskbar.show_all()
         Gtk.main()
 
     def shutdown(self, *_args):
@@ -1186,7 +1187,7 @@ def main():
     signal.signal(signal.SIGTERM, daemon.shutdown)
     signal.signal(signal.SIGINT, daemon.shutdown)
     try:
-        daemon.run()
+        daemon.run(show_taskbar=("--no-taskbar" not in sys.argv))
     finally:
         daemon.shutdown()
 
