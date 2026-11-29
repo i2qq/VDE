@@ -105,15 +105,20 @@ case "$CHOSEN" in
     wayfire)
         WF_CFG="$HOME/.config/wayfire.ini"
         [ ! -f "$WF_CFG" ] && WF_CFG="/etc/xdg/wayfire.ini"
-        wayfire -c "$WF_CFG" "${PASS_ARGS[@]}"
+        START_TS=$(date +%s)
+        wayfire -c "$WF_CFG" "${PASS_ARGS[@]}" 2>/tmp/vde_compositor.log
         EXIT_CODE=$?
-        if [ $EXIT_CODE -ne 0 ]; then
-            echo ">> [VDE] Wayfire GLES2 exited ($EXIT_CODE); retrying with software renderer..."
+        ELAPSED=$(( $(date +%s) - START_TS ))
+        if [ $EXIT_CODE -ne 0 ] || [ $ELAPSED -lt 2 ]; then
+            echo ">> [VDE] Wayfire GLES2 exited ($EXIT_CODE in ${ELAPSED}s); retrying with software GL..."
             export LIBGL_ALWAYS_SOFTWARE=1
-            wayfire -c "$WF_CFG" "${PASS_ARGS[@]}"
+            START_TS=$(date +%s)
+            wayfire -c "$WF_CFG" "${PASS_ARGS[@]}" 2>>/tmp/vde_compositor.log
             EXIT_CODE=$?
-            if [ $EXIT_CODE -ne 0 ] && command -v labwc >/dev/null 2>&1; then
-                echo ">> [VDE] Falling back to Labwc..."
+            ELAPSED=$(( $(date +%s) - START_TS ))
+            if { [ $EXIT_CODE -ne 0 ] || [ $ELAPSED -lt 2 ]; } && command -v labwc >/dev/null 2>&1; then
+                echo ">> [VDE] Wayfire unavailable on this GPU/VM (see /tmp/vde_compositor.log); falling back to Labwc..."
+                unset LIBGL_ALWAYS_SOFTWARE
                 export WLR_RENDERER=pixman
                 exec labwc "${PASS_ARGS[@]}"
             fi

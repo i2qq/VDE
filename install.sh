@@ -411,10 +411,9 @@ case "$PKG_MGR" in
         fi
         apt_run update -y
         apt_run install -y --no-install-recommends \
-            wayfire labwc swaybg wofi foot xterm pcmanfm \
+            labwc swaybg wofi foot xterm pcmanfm \
             python3 python3-gi python3-gi-cairo \
-            gir1.2-gtk-4.0 libgtk4-layer-shell0 gir1.2-gtk4layershell-1.0 \
-            gir1.2-gtk-3.0 gir1.2-vte-2.91 gir1.2-gtklayershell-0.1 \
+            gir1.2-gtk-3.0 gir1.2-vte-2.91 \
             espeak-ng pipewire wireplumber pulseaudio-utils \
             wayland-protocols libgl1-mesa-dri libglib2.0-bin \
             brightnessctl grim slurp wl-clipboard polkitd xdg-utils \
@@ -424,7 +423,18 @@ case "$PKG_MGR" in
             python3 python3-gi gir1.2-gtk-3.0 \
             pipewire wireplumber wayland-protocols \
             libgl1-mesa-dri brightnessctl grim slurp wl-clipboard polkitd xdg-utils
-        apt_run install -y --no-install-recommends wayfire gir1.2-gtk-4.0 libgtk4-layer-shell0 gir1.2-gtk4layershell-1.0 gir1.2-gtklayershell-0.1 libgtk-layer-shell0 python3-gi-cairo 2>/dev/null || true
+        # Install VDE v3 Wayfire + GTK4/GTK3 layer-shell packages individually so one unavailable name never blocks the rest
+        for _v3pkg in \
+            wayfire \
+            gir1.2-gtk-4.0 \
+            libgtk4-layer-shell0 \
+            gir1.2-gtk4layershell-1.0 \
+            gir1.2-gtk4-layer-shell-1.0 \
+            gir1.2-gtklayershell-0.1 \
+            libgtk-layer-shell0 \
+            python3-gi-cairo; do
+            apt_run install -y --no-install-recommends "$_v3pkg" 2>/dev/null || true
+        done
         ;;
     zypper)
         echo -e "${C_CYAN}>> Installing openSUSE packages via zypper...${C_RESET}"
