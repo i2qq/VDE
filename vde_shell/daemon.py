@@ -37,8 +37,10 @@ from vde_ui import (  # noqa: E402
     apply_vde_css,
     attach_mica,
     enable_rgba,
+    get_pref,
     get_primary_geometry,
     load_icon,
+    load_prefs,
     setup_layer_shell,
 )
 from vde_shell.desktop import DESKTOP_CSS, DesktopWindow  # noqa: E402
@@ -495,11 +497,13 @@ class StartMenuOverlay(Gtk.Window):
             x, y, w, h = get_primary_geometry()
             self.move(x + (w - 520) // 2, y + h - 360 - 58)
         self.search_entry.set_text("")
+        self.set_opacity(1.0)
         self.show_all()
         self.present()
         self.search_entry.grab_focus()
-        animate_opacity(self, 0.0, 1.0, 130)
-        animate_layer_margin(self, "bottom", 0, 10, 140)
+        if get_pref("animations", False):
+            animate_opacity(self, 0.0, 1.0, 110)
+            animate_layer_margin(self, "bottom", 0, 10, 120)
 
     def hide_animated(self):
         if self.get_visible():
@@ -646,10 +650,12 @@ class QuickSettingsOverlay(Gtk.Window):
         if not self._layered:
             x, y, w, h = get_primary_geometry()
             self.move(x + w - 348 - 10, y + h - 320 - 58)
+        self.set_opacity(1.0)
         self.show_all()
         self.present()
-        animate_opacity(self, 0.0, 1.0, 130)
-        animate_layer_margin(self, "bottom", 0, 10, 140)
+        if get_pref("animations", False):
+            animate_opacity(self, 0.0, 1.0, 110)
+            animate_layer_margin(self, "bottom", 0, 10, 120)
 
     def hide_animated(self):
         if self.get_visible():
@@ -706,10 +712,12 @@ class CalendarOverlay(Gtk.Window):
         if not self._layered:
             x, y, w, h = get_primary_geometry()
             self.move(x + w - 320 - 10, y + h - 310 - 58)
+        self.set_opacity(1.0)
         self.show_all()
         self.present()
-        animate_opacity(self, 0.0, 1.0, 130)
-        animate_layer_margin(self, "bottom", 0, 10, 140)
+        if get_pref("animations", False):
+            animate_opacity(self, 0.0, 1.0, 110)
+            animate_layer_margin(self, "bottom", 0, 10, 120)
 
     def hide_animated(self):
         if self.get_visible():
@@ -761,32 +769,32 @@ class TaskbarWindow(Gtk.Window):
                 screen.connect("monitors-changed", lambda *_: self._reposition_dock())
                 screen.connect("size-changed", lambda *_: self._reposition_dock())
 
-        main = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
-        main.get_style_context().add_class("taskbar-container")
-        self.add(main)
+        self.main_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        self.main_box.get_style_context().add_class("taskbar-container")
+        self.add(self.main_box)
 
         # Left Zone (clean empty spacer — no duplicate Start pill)
-        left = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
-        left.set_size_request(12, -1)
-        main.pack_start(left, False, False, 0)
+        self.left_spacer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        self.left_spacer.set_size_request(12, -1)
+        self.main_box.pack_start(self.left_spacer, False, False, 0)
 
-        # Center Dock
-        center = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=3)
-        center.set_valign(Gtk.Align.CENTER)
+        # Dock (can be centered or left-aligned via prefs)
+        self.dock_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=3)
+        self.dock_box.set_valign(Gtk.Align.CENTER)
 
         start_btn = Gtk.Button()
         start_btn.get_style_context().add_class("start-btn")
         start_btn.add(make_fluent_start_logo(20))
         start_btn.set_tooltip_text("Start Menu (❖)")
         start_btn.connect("clicked", lambda *_: self.shell.toggle_start())
-        center.pack_start(start_btn, False, False, 0)
+        self.dock_box.pack_start(start_btn, False, False, 0)
 
         search_btn = Gtk.Button()
         search_btn.get_style_context().add_class("start-btn")
         search_btn.add(load_icon("search", 18, "system-search"))
         search_btn.set_tooltip_text("Search (❖+Space)")
         search_btn.connect("clicked", lambda *_: self.shell.toggle_start())
-        center.pack_start(search_btn, False, False, 0)
+        self.dock_box.pack_start(search_btn, False, False, 0)
 
         self.indicators = {}
         for app in PINNED_APPS:
@@ -803,10 +811,11 @@ class TaskbarWindow(Gtk.Window):
             col.pack_start(ind, False, False, 0)
             btn.add(col)
             btn.connect("clicked", lambda _, c=app["cmd"]: spawn_detached(c))
-            center.pack_start(btn, False, False, 0)
+            self.dock_box.pack_start(btn, False, False, 0)
             self.indicators[app["id"]] = (ind, app["name"].lower())
 
-        main.set_center_widget(center)
+        self._dock_aligned = None
+        self.apply_prefs()
 
         # Right Zone (icon-only tray chevron + network/volume/battery + 2-line clock + show desktop)
         right = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
@@ -856,7 +865,7 @@ class TaskbarWindow(Gtk.Window):
         peek.connect("clicked", lambda *_: self._show_desktop())
         right.pack_start(peek, False, False, 0)
 
-        main.pack_end(right, False, False, 0)
+        self.main_box.pack_end(right, False, False, 0)
 
         GLib.timeout_add_seconds(1, self._update_clock)
         GLib.timeout_add_seconds(3, self._update_status)
@@ -871,9 +880,38 @@ class TaskbarWindow(Gtk.Window):
         self.resize(w, TASKBAR_HEIGHT)
         self.move(x, y + h - TASKBAR_HEIGHT)
 
+    def apply_prefs(self):
+        prefs = load_prefs()
+        align = prefs.get("taskbar_align", "center")
+        height = int(prefs.get("taskbar_height", 48))
+        self.main_box.set_size_request(-1, height)
+        if align != self._dock_aligned:
+            parent = self.dock_box.get_parent()
+            if parent is not None:
+                if self.main_box.get_center_widget() == self.dock_box:
+                    self.main_box.set_center_widget(None)
+                else:
+                    self.main_box.remove(self.dock_box)
+            if align == "left":
+                self.main_box.pack_start(self.dock_box, False, False, 4)
+            else:
+                self.main_box.set_center_widget(self.dock_box)
+            self._dock_aligned = align
+            self.main_box.show_all()
+        if hasattr(self, "time_lbl"):
+            self._update_clock()
+
     def _update_clock(self):
         now = datetime.now()
-        self.time_lbl.set_text(now.strftime("%I:%M %p").lstrip("0"))
+        prefs = load_prefs()
+        use_24h = bool(prefs.get("clock_24h", False))
+        show_sec = bool(prefs.get("clock_seconds", False))
+        if use_24h:
+            fmt = "%H:%M:%S" if show_sec else "%H:%M"
+            self.time_lbl.set_text(now.strftime(fmt))
+        else:
+            fmt = "%I:%M:%S %p" if show_sec else "%I:%M %p"
+            self.time_lbl.set_text(now.strftime(fmt).lstrip("0"))
         self.date_lbl.set_text(now.strftime("%m/%d/%Y"))
         return True
 
@@ -982,8 +1020,37 @@ class VDEShellDaemon:
         self.startmenu = StartMenuOverlay(self)
         self.quicksettings = QuickSettingsOverlay(self)
         self.calendar = CalendarOverlay(self)
+        self._accent_provider = None
+        self._apply_live_prefs()
         self._sock = None
         self._setup_ipc()
+
+    def _apply_live_prefs(self):
+        prefs = load_prefs()
+        accent = prefs.get("accent", "#38bdf8")
+        css = f"""
+        .indicator-pill.running {{ background-color: {accent}; }}
+        .vde-search {{ border-bottom-color: {accent}; }}
+        .qs-tile-btn.active {{ background-color: {accent}; border-color: {accent}; }}
+        scale highlight {{ background-color: {accent}; }}
+        scale slider {{ border-color: {accent}; }}
+        button.show-desktop-strip:hover {{ background-color: {accent}; }}
+        """.encode("utf-8")
+        screen = Gdk.Screen.get_default()
+        if screen:
+            if self._accent_provider is not None:
+                Gtk.StyleContext.remove_provider_for_screen(screen, self._accent_provider)
+            prov = Gtk.CssProvider()
+            prov.load_from_data(css)
+            Gtk.StyleContext.add_provider_for_screen(screen, prov, Gtk.STYLE_PROVIDER_PRIORITY_USER + 2)
+            self._accent_provider = prov
+        self.desktop.icon_grid.set_visible(bool(prefs.get("show_desktop_icons", True)))
+        self.taskbar.apply_prefs()
+        self.desktop.invalidate_wallpaper()
+        self.taskbar.queue_draw()
+        self.startmenu.queue_draw()
+        self.quicksettings.queue_draw()
+        self.calendar.queue_draw()
 
     def _setup_ipc(self):
         os.makedirs(os.path.dirname(SOCKET_PATH), exist_ok=True)
@@ -1009,12 +1076,8 @@ class VDEShellDaemon:
                 self.toggle_quicksettings()
             elif cmd == "toggle-calendar":
                 self.toggle_calendar()
-            elif cmd == "reload-mica":
-                self.desktop.invalidate_wallpaper()
-                self.taskbar.queue_draw()
-                self.startmenu.queue_draw()
-                self.quicksettings.queue_draw()
-                self.calendar.queue_draw()
+            elif cmd in ("reload-mica", "reload-prefs"):
+                self._apply_live_prefs()
             elif cmd == "refresh-desktop":
                 self.desktop.refresh_icons(force=True)
             elif cmd == "quit":

@@ -267,6 +267,7 @@ CORE_COMPONENTS=(
     "vde_ui/__init__.py"
     "vde_ui/theme.py"
     "vde_ui/mica.py"
+    "vde_ui/prefs.py"
     "vde_ui/anim.py"
     "vde_shell/daemon.py"
     "vde_shell/desktop.py"

@@ -29,7 +29,7 @@ except Exception:
     HAS_GTK = False
 
 try:
-    from vde_ui import ASSETS_DIR, load_icon, get_material_mode
+    from vde_ui import ASSETS_DIR, load_icon, get_material_mode, load_prefs, save_prefs
 except Exception:
     ASSETS_DIR = "/usr/share/vde/assets"
 
@@ -39,10 +39,13 @@ except Exception:
         return img
 
     def get_material_mode():
-        p = os.path.expanduser("~/.config/vde/material.conf")
-        if os.path.isfile(p):
-            return open(p, encoding="utf-8").read().strip() or "mica"
         return "mica"
+
+    def load_prefs():
+        return {}
+
+    def save_prefs(u):
+        return u
 
 
 CSS = b"""
@@ -454,6 +457,7 @@ class CrossingsApp(Gtk.Window):
         self._build_power_page()
         self._build_network_page()
         self._build_personalization_page()
+        self._build_taskbar_page()
         self._build_privacy_page()
         self._build_about_page()
 
@@ -481,6 +485,7 @@ class CrossingsApp(Gtk.Window):
             ]),
             ("Appearance", [
                 ("personalization", "Personalization", "applications-graphics"),
+                ("taskbar", "Taskbar & Desktop", "preferences-desktop"),
             ]),
             ("System", [
                 ("privacy", "Privacy & Security", "security-high"),
@@ -621,6 +626,7 @@ class CrossingsApp(Gtk.Window):
 
     def _build_display_page(self):
         scrolled, col = _make_page_container("Display")
+        prefs = load_prefs()
 
         col.pack_start(_make_group_label("Scale & layout"), False, False, 0)
         scale_combo = Gtk.ComboBoxText()
@@ -629,11 +635,6 @@ class CrossingsApp(Gtk.Window):
         scale_combo.set_active(0)
         scale_combo.connect("changed", self._on_scale_changed)
         col.pack_start(_make_row("Display scale", "Adjust text, app, and UI scaling", scale_combo), False, False, 0)
-
-        proj_btn = Gtk.Button(label="Project displays")
-        proj_btn.get_style_context().add_class("row-action-btn")
-        proj_btn.connect("clicked", lambda *_: subprocess.Popen(["/usr/local/bin/vde-display-toggle"], start_new_session=True))
-        col.pack_start(_make_row("Multiple displays", "Mirror, extend, or switch outputs (❖+P)", proj_btn), False, False, 0)
 
         col.pack_start(_make_group_label("Brightness & color"), False, False, 0)
         bri = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 10, 100, 5)
@@ -644,18 +645,53 @@ class CrossingsApp(Gtk.Window):
         col.pack_start(_make_row("Brightness", "Adjust built-in display backlight", bri), False, False, 0)
 
         nl_sw = Gtk.Switch()
-        nl_sw.connect("state-set", lambda _w, st: (subprocess.Popen(["sh", "-c", "wlsunset -T 4000 &" if st else "pkill -x wlsunset"]), False)[1])
+        nl_sw.connect("state-set", lambda _w, st: (subprocess.Popen(["sh", "-c", f"wlsunset -T {int(load_prefs().get('night_light_temp', 4000))} &" if st else "pkill -x wlsunset"]), False)[1])
         col.pack_start(_make_row("Night light", "Use warmer colors at night to reduce eye strain", nl_sw), False, False, 0)
+
+        temp_combo = Gtk.ComboBoxText()
+        cur_temp = str(prefs.get("night_light_temp", 4000))
+        for i, (tval, tlbl) in enumerate((("3500", "Warm (3500K)"), ("4000", "Balanced (4000K)"), ("4500", "Mild (4500K)"))):
+            temp_combo.append(tval, tlbl)
+            if tval == cur_temp:
+                temp_combo.set_active(i)
+        temp_combo.connect("changed", lambda c: save_prefs({"night_light_temp": int(c.get_active_id() or 4000)}))
+        col.pack_start(_make_row("Color temperature", "Warmth used when Night light is enabled", temp_combo), False, False, 0)
 
         self.stack.add_named(scrolled, "display")
 
     def _build_sound_page(self):
         scrolled, col = _make_page_container("Sound & Audio")
 
+        # Read real current volume & mute state
+        cur_vol = 75
+        cur_mute = False
+        sinks = []
+        try:
+            v_out = subprocess.check_output(["pactl", "get-sink-volume", "@DEFAULT_SINK@"], stderr=subprocess.DEVNULL, timeout=1).decode()
+            if "/" in v_out:
+                cur_vol = max(0, min(100, int(v_out.split("/")[1].strip().replace("%", ""))))
+            m_out = subprocess.check_output(["pactl", "get-sink-mute", "@DEFAULT_SINK@"], stderr=subprocess.DEVNULL, timeout=1).decode()
+            cur_mute = "yes" in m_out.lower()
+            s_out = subprocess.check_output(["pactl", "list", "short", "sinks"], stderr=subprocess.DEVNULL, timeout=1).decode()
+            for line in s_out.strip().splitlines():
+                parts = line.split("\t")
+                if len(parts) >= 2:
+                    sinks.append(parts[1])
+        except Exception:
+            pass
+
         col.pack_start(_make_group_label("Output"), False, False, 0)
+        if sinks:
+            sink_combo = Gtk.ComboBoxText()
+            for sname in sinks:
+                sink_combo.append(sname, sname.replace("alsa_output.", "")[:36])
+            sink_combo.set_active(0)
+            sink_combo.connect("changed", lambda c: subprocess.Popen(["pactl", "set-default-sink", c.get_active_id()]) if c.get_active_id() else None)
+            col.pack_start(_make_row("Output device", "Choose active speakers or headphones", sink_combo), False, False, 0)
+
         vol = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
         vol.set_size_request(200, -1)
-        vol.set_value(75)
+        vol.set_value(cur_vol)
         vol.set_draw_value(False)
         vol.connect(
             "value-changed",
@@ -666,6 +702,7 @@ class CrossingsApp(Gtk.Window):
         col.pack_start(_make_row("Master volume", "PipeWire / PulseAudio system output level", vol), False, False, 0)
 
         mute_sw = Gtk.Switch()
+        mute_sw.set_active(cur_mute)
         mute_sw.connect("state-set", lambda _w, st: (subprocess.Popen(["sh", "-c", f"pactl set-sink-mute @DEFAULT_SINK@ {'1' if st else '0'} 2>/dev/null || wpctl set-mute @DEFAULT_AUDIO_SINK@ {'1' if st else '0'} 2>/dev/null"]), False)[1])
         col.pack_start(_make_row("Mute output", "Silence all desktop audio streams", mute_sw), False, False, 0)
 
@@ -673,17 +710,26 @@ class CrossingsApp(Gtk.Window):
 
     def _build_power_page(self):
         scrolled, col = _make_page_container("Power & Battery")
+        prefs = load_prefs()
 
-        col.pack_start(_make_group_label("Session actions"), False, False, 0)
-        for title, sub, lbl, cmd in (
-            ("Lock screen", "Lock current VDE session immediately (❖+L)", "Lock", "sh -c 'swaylock -c 18181b || loginctl lock-session'"),
-            ("Restart computer", "Reboot cleanly through VDE Plymouth splash", "Restart", "systemctl reboot"),
-            ("Shut down", "Power off cleanly through VDE Plymouth splash", "Shut down", "systemctl poweroff"),
-        ):
-            btn = Gtk.Button(label=lbl)
-            btn.get_style_context().add_class("row-action-btn")
-            btn.connect("clicked", lambda _b, c=cmd: subprocess.Popen(c, shell=True))
-            col.pack_start(_make_row(title, sub, btn), False, False, 0)
+        col.pack_start(_make_group_label("Performance & energy"), False, False, 0)
+        prof_combo = Gtk.ComboBoxText()
+        cur_prof = prefs.get("power_profile", "balanced")
+        for i, (pid, lbl) in enumerate((("power-saver", "Power Saver"), ("balanced", "Balanced"), ("performance", "Performance"))):
+            prof_combo.append(pid, lbl)
+            if pid == cur_prof:
+                prof_combo.set_active(i)
+        prof_combo.connect("changed", self._on_power_profile_changed)
+        col.pack_start(_make_row("Power mode", "Balance performance, fan noise, and battery life", prof_combo), False, False, 0)
+
+        timeout_combo = Gtk.ComboBoxText()
+        cur_to = str(prefs.get("screen_timeout", 15))
+        for i, (val, lbl) in enumerate((("5", "5 minutes"), ("15", "15 minutes"), ("30", "30 minutes"), ("0", "Never"))):
+            timeout_combo.append(val, lbl)
+            if val == cur_to:
+                timeout_combo.set_active(i)
+        timeout_combo.connect("changed", lambda c: save_prefs({"screen_timeout": int(c.get_active_id() or 15)}))
+        col.pack_start(_make_row("Screen turn-off timeout", "Automatically blank display after inactivity", timeout_combo), False, False, 0)
 
         self.stack.add_named(scrolled, "power")
 
@@ -704,14 +750,31 @@ class CrossingsApp(Gtk.Window):
 
     def _build_personalization_page(self):
         scrolled, col = _make_page_container("Personalization")
+        prefs = load_prefs()
 
-        col.pack_start(_make_group_label("Surface material & glass"), False, False, 0)
+        col.pack_start(_make_group_label("Surface material & accent"), False, False, 0)
         col.pack_start(
             _make_row("Desktop material", "Switch live between Mica, Frosted Glass, or Solid Dark", self._make_material_combo()),
             False,
             False,
             0,
         )
+
+        accent_combo = Gtk.ComboBoxText()
+        cur_accent = prefs.get("accent", "#38bdf8")
+        accents = (
+            ("#38bdf8", "Electric Cyan"),
+            ("#6366f1", "Mica Indigo"),
+            ("#10b981", "Emerald"),
+            ("#f43f5e", "Crimson Rose"),
+            ("#f59e0b", "Amber Gold"),
+        )
+        for i, (hx, name) in enumerate(accents):
+            accent_combo.append(hx, name)
+            if hx.lower() == cur_accent.lower():
+                accent_combo.set_active(i)
+        accent_combo.connect("changed", lambda c: self._update_pref("accent", c.get_active_id() or "#38bdf8"))
+        col.pack_start(_make_row("Accent color", "Highlight color for taskbar indicators, search, and active toggles", accent_combo), False, False, 0)
 
         col.pack_start(_make_group_label("Wallpaper"), False, False, 0)
         wp_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
@@ -734,6 +797,43 @@ class CrossingsApp(Gtk.Window):
         col.pack_start(wp_card, False, False, 0)
 
         self.stack.add_named(scrolled, "personalization")
+
+    def _build_taskbar_page(self):
+        scrolled, col = _make_page_container("Taskbar & Desktop")
+        prefs = load_prefs()
+
+        col.pack_start(_make_group_label("Taskbar layout"), False, False, 0)
+        align_combo = Gtk.ComboBoxText()
+        cur_align = prefs.get("taskbar_align", "center")
+        for i, (aid, lbl) in enumerate((("center", "Center"), ("left", "Left"))):
+            align_combo.append(aid, lbl)
+            if aid == cur_align:
+                align_combo.set_active(i)
+        align_combo.connect("changed", lambda c: self._update_pref("taskbar_align", c.get_active_id() or "center"))
+        col.pack_start(_make_row("Taskbar alignment", "Position pinned apps in the center or on the left", align_combo), False, False, 0)
+
+        size_combo = Gtk.ComboBoxText()
+        cur_h = str(prefs.get("taskbar_height", 48))
+        for i, (val, lbl) in enumerate((("40", "Compact (40px)"), ("48", "Standard (48px)"), ("56", "Large (56px)"))):
+            size_combo.append(val, lbl)
+            if val == cur_h:
+                size_combo.set_active(i)
+        size_combo.connect("changed", lambda c: self._update_pref("taskbar_height", int(c.get_active_id() or 48)))
+        col.pack_start(_make_row("Taskbar size", "Adjust taskbar height across the bottom edge", size_combo), False, False, 0)
+
+        col.pack_start(_make_group_label("Clock & desktop"), False, False, 0)
+        for key, title, sub in (
+            ("show_desktop_icons", "Show desktop icons", "Display This PC, Recycle Bin, and ~/Desktop items on the home screen"),
+            ("clock_24h", "Use 24-hour clock", "Display time in 24-hour format (14:30 instead of 2:30 PM)"),
+            ("clock_seconds", "Show seconds in clock", "Include live seconds on the taskbar clock"),
+            ("animations", "Overlay fade & slide animations", "Disable for instant zero-lag popups (recommended in VMs)"),
+        ):
+            sw = Gtk.Switch()
+            sw.set_active(bool(prefs.get(key, False)))
+            sw.connect("state-set", lambda _w, st, k=key: (self._update_pref(k, bool(st)), False)[1])
+            col.pack_start(_make_row(title, sub, sw), False, False, 0)
+
+        self.stack.add_named(scrolled, "taskbar")
 
     def _build_privacy_page(self):
         scrolled, col = _make_page_container("Privacy & Security")
@@ -784,18 +884,22 @@ class CrossingsApp(Gtk.Window):
         combo.connect("changed", self._on_material_changed)
         return combo
 
+    def _update_pref(self, key, value):
+        save_prefs({key: value})
+        subprocess.Popen(["/usr/local/bin/vde-shell-ctl", "reload-prefs"], start_new_session=True)
+
+    def _on_power_profile_changed(self, combo):
+        prof = combo.get_active_id()
+        if not prof:
+            return
+        save_prefs({"power_profile": prof})
+        if shutil.which("powerprofilesctl"):
+            subprocess.Popen(["powerprofilesctl", "set", prof], start_new_session=True)
+
     def _on_material_changed(self, combo):
         mode = combo.get_active_id()
-        if not mode:
-            return
-        try:
-            conf_dir = os.path.expanduser("~/.config/vde")
-            os.makedirs(conf_dir, exist_ok=True)
-            with open(os.path.join(conf_dir, "material.conf"), "w", encoding="utf-8") as f:
-                f.write(mode + "\n")
-            subprocess.Popen(["/usr/local/bin/vde-shell-ctl", "reload-mica"], start_new_session=True)
-        except Exception:
-            pass
+        if mode:
+            self._update_pref("material", mode)
 
     def _on_scale_changed(self, combo):
         val = combo.get_active_id()

@@ -10,6 +10,7 @@ from .theme import (
     get_primary_geometry,
 )
 from .mica import MicaBackdrop, attach_mica, get_material_mode, set_material_mode
+from .prefs import load_prefs, save_prefs, get_pref
 from .anim import animate_opacity, animate_layer_margin, ease_out_cubic
 
 __all__ = [

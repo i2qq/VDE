@@ -5,6 +5,7 @@ Modern Dark Mica Terminal Emulator for Victorious Desktop Environment
 """
 
 import os
+import shutil
 import sys
 
 try:
@@ -229,20 +230,32 @@ class CrossminalWindow(Gtk.Window):
         vte.set_audible_bell(False)
         vte.set_font_scale(1.0)
 
-        # Spawn default shell
+        # Spawn default shell (compatible across VTE 2.91 versions)
         shell = os.environ.get("SHELL", "/bin/bash")
-        vte.spawn_async(
-            Vte.PtyFlags.DEFAULT,
-            os.path.expanduser("~"),
-            [shell],
-            None,
-            GLib.SpawnFlags.DO_NOT_REAP_CHILD,
-            None,
-            None,
-            -1,
-            None,
-            None
-        )
+        cwd = os.path.expanduser("~")
+        try:
+            vte.spawn_async(
+                Vte.PtyFlags.DEFAULT,
+                cwd,
+                [shell],
+                None,
+                GLib.SpawnFlags.DEFAULT,
+                None,
+                None,
+                -1,
+                None,
+                None,
+            )
+        except TypeError:
+            vte.spawn_sync(
+                Vte.PtyFlags.DEFAULT,
+                cwd,
+                [shell],
+                None,
+                GLib.SpawnFlags.DEFAULT,
+                None,
+                None,
+            )
 
         vte.connect("child-exited", lambda term, status: self.on_terminal_exit(vte))
         vte.connect("window-title-changed", lambda term: self.on_title_changed(term))
@@ -301,24 +314,34 @@ class CrossminalWindow(Gtk.Window):
                 scale = page.vte.get_font_scale() * factor
                 page.vte.set_font_scale(max(0.6, min(2.5, scale)))
 
+def _exec_fallback_terminal():
+    if os.path.isfile("/usr/local/bin/vde-terminal") and os.access("/usr/local/bin/vde-terminal", os.X_OK):
+        os.execv("/usr/local/bin/vde-terminal", ["vde-terminal"] + sys.argv[1:])
+    for term, args in (
+        ("foot", ["foot"]),
+        ("xterm", ["xterm", "-bg", "#18181b", "-fg", "#fafafa"]),
+        ("gnome-terminal", ["gnome-terminal"]),
+        ("x-terminal-emulator", ["x-terminal-emulator"]),
+    ):
+        found = shutil.which(term)
+        if found:
+            os.execv(found, args + sys.argv[1:])
+    sys.exit(1)
+
+
 def main():
-
-    GLib.set_prgname("crossminal")
-    GLib.set_application_name("Crossminal")
     if not HAS_GTK or not HAS_VTE:
-        # Fallback cleanly to foot or xterm
-        if os.path.exists("/usr/local/bin/vde-terminal"):
-            os.execv("/usr/local/bin/vde-terminal", ["vde-terminal"] + sys.argv[1:])
-        elif shutil.which("foot"):
-            os.execv(shutil.which("foot"), ["foot"] + sys.argv[1:])
-        elif shutil.which("xterm"):
-            os.execv(shutil.which("xterm"), ["xterm", "-bg", "#18181b", "-fg", "#fafafa"] + sys.argv[1:])
-        sys.exit(1)
+        _exec_fallback_terminal()
 
-    app = CrossminalWindow()
-    app.connect("destroy", Gtk.main_quit)
-    app.show_all()
-    Gtk.main()
+    try:
+        GLib.set_prgname("crossminal")
+        GLib.set_application_name("Crossminal")
+        app = CrossminalWindow()
+        app.connect("destroy", Gtk.main_quit)
+        app.show_all()
+        Gtk.main()
+    except Exception:
+        _exec_fallback_terminal()
 
 if __name__ == "__main__":
     main()
