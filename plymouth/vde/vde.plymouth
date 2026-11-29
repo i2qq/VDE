@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Victorious Desktop Environment (VDE)
+Description=Fluent Dark Mica boot and shutdown splash for VDE
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/vde
+ScriptFile=/usr/share/plymouth/themes/vde/vde.script

@@ -1,0 +1,85 @@
+# ==============================================================================
+# Victorious Desktop Environment (VDE) - Plymouth Boot & Shutdown Splash Theme
+# Replaces distribution orange/stock splash with VDE Dark Mica + Cyan Spinner
+# ==============================================================================
+
+Window.SetBackgroundTopColor(0.043, 0.051, 0.078);     # #0b0d14
+Window.SetBackgroundBottomColor(0.063, 0.082, 0.133);  # #101522
+
+screen_w = Window.GetWidth();
+screen_h = Window.GetHeight();
+
+# 1. Centered VDE Logo
+logo_raw = Image("vde_logo.png");
+logo_target_w = 260;
+if (logo_raw.GetWidth() > 0) {
+    logo_scale = logo_target_w / logo_raw.GetWidth();
+    logo_img = logo_raw.Scale(logo_target_w, Math.Int(logo_raw.GetHeight() * logo_scale));
+} else {
+    logo_img = logo_raw;
+}
+logo_sprite = Sprite(logo_img);
+logo_sprite.SetX(screen_w / 2 - logo_img.GetWidth() / 2);
+logo_sprite.SetY(screen_h / 2 - logo_img.GetHeight() / 2 - 42);
+logo_sprite.SetZ(10);
+
+# 2. Rotating Cyan Fluent Spinner
+spinner_base = Image("spinner.png");
+spinner_sprite = Sprite(spinner_base);
+spinner_sprite.SetX(screen_w / 2 - spinner_base.GetWidth() / 2);
+spinner_sprite.SetY(screen_h / 2 + 54);
+spinner_sprite.SetZ(10);
+
+# 3. Mode-Aware Status Caption (Boot / Shutdown / Reboot)
+mode = Plymouth.GetMode();
+status_str = "Starting VDE...";
+if (mode == "shutdown") {
+    status_str = "Shutting down...";
+} else if (mode == "reboot") {
+    status_str = "Restarting...";
+} else if (mode == "suspend") {
+    status_str = "Suspending...";
+} else if (mode == "resume") {
+    status_str = "Resuming...";
+}
+
+status_img = Image.Text(status_str, 0.88, 0.90, 0.94, 1.0, "Sans 12");
+status_sprite = Sprite(status_img);
+status_sprite.SetX(screen_w / 2 - status_img.GetWidth() / 2);
+status_sprite.SetY(screen_h / 2 + 116);
+status_sprite.SetZ(10);
+
+# 4. Subtle Footer Wordmark
+footer_img = Image.Text("Victorious Desktop Environment", 0.55, 0.62, 0.72, 0.85, "Sans 10");
+footer_sprite = Sprite(footer_img);
+footer_sprite.SetX(screen_w / 2 - footer_img.GetWidth() / 2);
+footer_sprite.SetY(screen_h - 46);
+footer_sprite.SetZ(10);
+
+# 5. Smooth 60fps Rotation Loop
+angle = 0.0;
+fun refresh_callback() {
+    angle += 0.14;
+    if (angle > 6.283185) {
+        angle -= 6.283185;
+    }
+    rotated = spinner_base.Rotate(angle);
+    spinner_sprite.SetImage(rotated);
+    spinner_sprite.SetX(screen_w / 2 - rotated.GetWidth() / 2);
+    spinner_sprite.SetY(screen_h / 2 + 54 + (spinner_base.GetHeight() - rotated.GetHeight()) / 2);
+}
+
+Plymouth.SetRefreshFunction(refresh_callback);
+
+# 6. Dynamic System Messages (e.g. fsck / updates)
+msg_sprite = Sprite();
+msg_sprite.SetZ(15);
+fun message_callback(text) {
+    if (text != "") {
+        m_img = Image.Text(text, 0.75, 0.80, 0.88, 0.95, "Sans 10");
+        msg_sprite.SetImage(m_img);
+        msg_sprite.SetX(screen_w / 2 - m_img.GetWidth() / 2);
+        msg_sprite.SetY(screen_h - 76);
+    }
+}
+Plymouth.SetMessageFunction(message_callback);

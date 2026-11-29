@@ -271,6 +271,9 @@ CORE_COMPONENTS=(
     "vde_shell/daemon.py"
     "vde_shell/desktop.py"
     "vde_shell/ctl.py"
+    "plymouth/vde/vde.plymouth"
+    "plymouth/vde/vde.script"
+    "plymouth/vde/spinner.png"
     "apps/crossings/crossings_gui.py"
     "apps/crosspad/crosspad.py"
     "apps/crossminal/crossminal.py"
@@ -555,6 +558,31 @@ if command -v gtk-update-icon-cache >/dev/null 2>&1; then
 fi
 if command -v fc-cache >/dev/null 2>&1; then
     fc-cache -f 2>/dev/null || true
+fi
+
+# Deploy Custom VDE Plymouth Boot & Shutdown Splash Theme (replaces stock Ubuntu/distro splash)
+if [ -d "$SRC_DIR/plymouth/vde" ]; then
+    echo -e "${C_CYAN}>> Installing VDE Plymouth boot & shutdown splash theme...${C_RESET}"
+    mkdir -p /usr/share/plymouth/themes/vde
+    cp -f "$SRC_DIR/plymouth/vde/vde.plymouth" /usr/share/plymouth/themes/vde/
+    cp -f "$SRC_DIR/plymouth/vde/vde.script" /usr/share/plymouth/themes/vde/
+    cp -f "$SRC_DIR/plymouth/vde/spinner.png" /usr/share/plymouth/themes/vde/
+    if [ -f "$SRC_DIR/assets/icons/vde_logo.png" ]; then
+        cp -f "$SRC_DIR/assets/icons/vde_logo.png" /usr/share/plymouth/themes/vde/vde_logo.png
+    elif [ -f "$SRC_DIR/assets/icons/glm/vde.png" ]; then
+        cp -f "$SRC_DIR/assets/icons/glm/vde.png" /usr/share/plymouth/themes/vde/vde_logo.png
+    fi
+    if command -v update-alternatives >/dev/null 2>&1; then
+        update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth /usr/share/plymouth/themes/vde/vde.plymouth 200 2>/dev/null || true
+        update-alternatives --set default.plymouth /usr/share/plymouth/themes/vde/vde.plymouth 2>/dev/null || true
+    fi
+    if command -v plymouth-set-default-theme >/dev/null 2>&1; then
+        plymouth-set-default-theme vde 2>/dev/null || true
+    fi
+    # Update initramfs on persistent installs (skipped on read-only Live ISOs to keep install fast)
+    if [ "$IS_LIVE_SESSION" = false ] && command -v update-initramfs >/dev/null 2>&1; then
+        update-initramfs -u 2>/dev/null || true
+    fi
 fi
 
 # 8. Deploy Labwc & Foot Configurations

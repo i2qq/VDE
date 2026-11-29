@@ -234,6 +234,22 @@ button.qs-toggle.active {
     color: #ffffff;
 }
 
+.power-splash {
+    background-color: #0c0e14;
+}
+
+.power-splash-title {
+    font-size: 18px;
+    font-weight: 500;
+    color: #e4e8f0;
+    margin-top: 12px;
+}
+
+.power-splash-sub {
+    font-size: 11px;
+    color: #64748b;
+}
+
 calendar {
     background-color: transparent;
     border: none;
@@ -361,16 +377,20 @@ class StartMenuOverlay(Gtk.Window):
         user_box.pack_start(Gtk.Label(label=getpass.getuser().capitalize()), False, False, 0)
         footer.pack_start(user_box, False, False, 0)
 
-        for icon_name, fb, tip, cmd in [
-            ("tray-lock", "system-lock-screen", "Lock (❖+L)", "sh -c 'swaylock -c 18181b || loginctl lock-session'"),
-            ("view-refresh", "system-reboot", "Restart", "systemctl reboot"),
-            ("system-shutdown", "application-exit", "Shut Down", "systemctl poweroff"),
+        for icon_name, fb, tip, action in [
+            ("tray-lock", "system-lock-screen", "Lock (❖+L)", ("cmd", "sh -c 'swaylock -c 18181b || loginctl lock-session'")),
+            ("view-refresh", "system-reboot", "Restart", ("power", "Restarting...", "systemctl reboot")),
+            ("system-shutdown", "application-exit", "Shut Down", ("power", "Shutting down...", "systemctl poweroff")),
         ]:
             b = Gtk.Button()
             b.add(load_icon(icon_name, 16, fb))
             b.get_style_context().add_class("vde-flat")
             b.set_tooltip_text(tip)
-            b.connect("clicked", lambda _, c=cmd: (self.hide_animated(), subprocess.Popen(c, shell=True)))
+            if action[0] == "power":
+                _, msg, pcmd = action
+                b.connect("clicked", lambda _, m=msg, c=pcmd: (self.hide_animated(), self.shell.trigger_power_splash(m, c)))
+            else:
+                b.connect("clicked", lambda _, c=action[1]: (self.hide_animated(), subprocess.Popen(c, shell=True)))
             footer.pack_end(b, False, False, 0)
 
         self.connect("key-press-event", self._on_key)
@@ -782,6 +802,51 @@ class VDEShellDaemon:
             self.quicksettings.hide_animated()
         else:
             self.quicksettings.show_animated()
+
+    def trigger_power_splash(self, message, cmd):
+        """Show a full-screen VDE shutdown/restart splash before handing off to Plymouth."""
+        win = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+        win.set_title("vde-power-splash")
+        win.set_decorated(False)
+        win.set_keep_above(True)
+        win.get_style_context().add_class("power-splash")
+        layered = setup_layer_shell(
+            win,
+            layer="overlay",
+            anchors=("top", "bottom", "left", "right"),
+            exclusive=False,
+            keyboard="exclusive",
+        )
+        if not layered:
+            win.fullscreen()
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        win.add(outer)
+
+        center = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        center.set_valign(Gtk.Align.CENTER)
+        center.set_halign(Gtk.Align.CENTER)
+        center.pack_start(load_icon("vde_logo", 120, "vde"), False, False, 0)
+
+        spinner = Gtk.Spinner()
+        spinner.set_size_request(36, 36)
+        spinner.start()
+        center.pack_start(spinner, False, False, 0)
+
+        lbl = Gtk.Label(label=message)
+        lbl.get_style_context().add_class("power-splash-title")
+        center.pack_start(lbl, False, False, 0)
+
+        outer.pack_start(center, True, True, 0)
+
+        sub = Gtk.Label(label="Victorious Desktop Environment")
+        sub.get_style_context().add_class("power-splash-sub")
+        sub.set_margin_bottom(28)
+        outer.pack_end(sub, False, False, 0)
+
+        win.show_all()
+        animate_opacity(win, 0.0, 1.0, 220)
+        GLib.timeout_add(600, lambda: (subprocess.Popen(cmd, shell=True), False)[1])
 
     def run(self):
         self.desktop.show_all()
