@@ -1,782 +1,850 @@
 #!/usr/bin/env python3
 """
-Crossings — VDE System & Personalization Hub
-Native Dark Mica Settings Application for Victorious Desktop Environment (VDE)
+Crossings — VDE System Settings Hub (v2)
+OpenClaw-inspired clean grouped sidebar, centered horizontal setting row cards,
+Home Bento overview with wallpaper thumbnails, live Mica/Frosted Glass switching,
+and real Linux system controls.
 """
 
+import getpass
 import os
-import sys
-import subprocess
+import platform
 import shutil
+import socket
+import subprocess
+import sys
+
+for _cand in (os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")), "/usr/share/vde"):
+    if os.path.isdir(os.path.join(_cand, "vde_ui")) and _cand not in sys.path:
+        sys.path.insert(0, _cand)
 
 try:
     import gi
-    gi.require_version('Gtk', '3.0')
-    from gi.repository import Gtk, Gdk, GLib, Pango
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import Gtk, Gdk, GdkPixbuf, GLib
     HAS_GTK = True
 except Exception:
     HAS_GTK = False
 
-CSS_STYLE = b"""
+try:
+    from vde_ui import ASSETS_DIR, load_icon, get_material_mode
+except Exception:
+    ASSETS_DIR = "/usr/share/vde/assets"
+
+    def load_icon(icon_name, pixel_size=18, fallback_name=None):
+        img = Gtk.Image.new_from_icon_name(fallback_name or icon_name, Gtk.IconSize.MENU)
+        img.set_pixel_size(pixel_size)
+        return img
+
+    def get_material_mode():
+        p = os.path.expanduser("~/.config/vde/material.conf")
+        if os.path.isfile(p):
+            return open(p, encoding="utf-8").read().strip() or "mica"
+        return "mica"
+
+
+CSS = b"""
 * {
-    font-family: 'Segoe UI Variable Text', 'Inter', 'Cantarell', sans-serif;
-    color: #fafafa;
+    font-family: 'Segoe UI Variable Text', 'Segoe UI', 'Inter', 'Cantarell', sans-serif;
+    color: #eceef2;
 }
 
-window {
-    background-color: #18181b;
+window.crossings-win {
+    background-color: #1a1c21;
 }
 
-headerbar {
-    background: #18181b;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+headerbar.crossings-hdr {
+    background-color: #16181d;
+    background-image: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
     min-height: 44px;
+    padding: 0 10px;
+    box-shadow: none;
 }
 
-headerbar .title {
-    font-weight: 600;
-    font-size: 14px;
-    color: #ffffff;
+.hdr-search {
+    background-color: #23262e;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 8px;
+    padding: 4px 12px;
+    min-width: 280px;
+    font-size: 12px;
+    color: #f4f4f5;
 }
 
-headerbar .subtitle {
-    font-size: 11px;
-    color: #a1a1aa;
+.hdr-search:focus {
+    border-color: #38bdf8;
+    background-color: #282c36;
 }
 
-.sidebar {
-    background-color: #121214;
+/* Left Navigation Sidebar */
+.nav-sidebar {
+    background-color: #15171c;
     border-right: 1px solid rgba(255, 255, 255, 0.06);
+    padding: 10px 8px;
 }
 
-.sidebar list {
-    background-color: transparent;
+.nav-section {
+    font-size: 11px;
+    font-weight: 600;
+    color: #6b7280;
+    padding: 10px 10px 4px 10px;
 }
 
-.sidebar row {
-    padding: 10px 14px;
-    margin: 3px 8px;
-    border-radius: 6px;
-    color: #e4e4e7;
-    font-size: 13px;
-    font-weight: 500;
-    transition: all 0.2s ease;
+button.nav-item {
+    min-width: 0;
+    min-height: 32px;
+    background: transparent;
+    background-image: none;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    padding: 5px 10px;
+    margin: 1px 0;
+    box-shadow: none;
+    transition: all 0.12s ease;
 }
 
-.sidebar row:hover {
+button.nav-item:hover {
     background-color: rgba(255, 255, 255, 0.06);
 }
 
-.sidebar row:selected {
-    background-color: rgba(56, 189, 248, 0.15);
-    color: #38bdf8;
-    font-weight: 600;
-    border-left: 3px solid #38bdf8;
+button.nav-item.active {
+    background-color: #262a33;
+    border-color: rgba(255, 255, 255, 0.08);
 }
 
-.content-page {
-    background-color: #18181b;
-    padding: 24px 32px;
+.nav-item-label {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: #d4d7de;
+}
+
+button.nav-item.active .nav-item-label {
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.sidebar-footer {
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    padding: 10px 10px 4px 10px;
+    margin-top: 6px;
+}
+
+/* Main Content Area */
+.content-wrap {
+    padding: 24px 36px 36px 36px;
 }
 
 .page-title {
-    font-size: 24px;
+    font-size: 22px;
     font-weight: 700;
     color: #ffffff;
-    margin-bottom: 6px;
-}
-
-.page-subtitle {
-    font-size: 13px;
-    color: #a1a1aa;
-    margin-bottom: 20px;
-}
-
-.card {
-    background-color: #27272a;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 8px;
-    padding: 16px 20px;
     margin-bottom: 14px;
 }
 
-.card-title {
-    font-size: 15px;
+.group-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #8e95a2;
+    margin-top: 16px;
+    margin-bottom: 6px;
+}
+
+/* OpenClaw-style Horizontal Setting Row Card */
+.setting-row {
+    background-color: #22252c;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
+    padding: 12px 16px;
+    margin-bottom: 5px;
+    transition: background-color 0.12s ease;
+}
+
+.setting-row:hover {
+    background-color: #272b33;
+}
+
+.row-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: #f4f4f5;
+}
+
+.row-sub {
+    font-size: 11px;
+    color: #8e95a2;
+}
+
+/* Bento Card for Home Page */
+.bento-card {
+    background-color: #22252c;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 10px;
+    padding: 16px;
+}
+
+.bento-title {
+    font-size: 14px;
     font-weight: 600;
     color: #ffffff;
+    margin-bottom: 4px;
 }
 
-.card-desc {
-    font-size: 12px;
-    color: #a1a1aa;
-    margin-top: 2px;
+.bento-sub {
+    font-size: 11.5px;
+    color: #8e95a2;
+    margin-bottom: 10px;
 }
 
-.badge-green {
-    background-color: rgba(34, 197, 94, 0.2);
-    color: #4ade80;
-    border: 1px solid rgba(34, 197, 94, 0.4);
-    border-radius: 12px;
-    padding: 3px 10px;
-    font-size: 11px;
-    font-weight: 600;
-}
-
-button.accent-btn {
-    background: #38bdf8;
-    color: #09090b;
-    font-weight: 600;
-    border-radius: 6px;
-    padding: 8px 16px;
-    border: none;
-}
-
-button.accent-btn:hover {
-    background: #7dd3fc;
-}
-
-button.card-btn {
-    background: rgba(255, 255, 255, 0.08);
-    color: #fafafa;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+button.row-action-btn {
+    min-width: 0;
+    min-height: 28px;
+    background-color: #2d313b;
+    background-image: none;
+    border: 1px solid rgba(255, 255, 255, 0.10);
     border-radius: 6px;
     padding: 4px 12px;
+    font-size: 12px;
+    color: #f4f4f5;
+    box-shadow: none;
+}
+
+button.row-action-btn:hover {
+    background-color: #373c48;
+    border-color: rgba(255, 255, 255, 0.18);
+}
+
+button.link-row {
+    min-width: 0;
+    min-height: 36px;
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 8px;
+    box-shadow: none;
+}
+
+button.link-row:hover {
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+button.wp-thumb-btn {
+    min-width: 0;
+    min-height: 0;
+    padding: 2px;
+    border-radius: 7px;
+    background: transparent;
+    background-image: none;
+    border: 2px solid transparent;
+    box-shadow: none;
+}
+
+button.wp-thumb-btn:hover {
+    border-color: #38bdf8;
+}
+
+switch {
+    background-color: #343944;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 14px;
+    min-width: 42px;
+    min-height: 22px;
+}
+
+switch:checked {
+    background-color: #10b981;
+    border-color: #34d399;
+}
+
+switch slider {
+    background-color: #ffffff;
+    border-radius: 50%;
+    min-width: 16px;
+    min-height: 16px;
+    margin: 2px;
+}
+
+combobox button {
     min-height: 28px;
+    padding: 2px 10px;
+    background-color: #2d313b;
+    background-image: none;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 6px;
     font-size: 12px;
 }
 
-button.card-btn:hover {
-    background: rgba(255, 255, 255, 0.15);
+scale trough {
+    background-color: #323642;
+    border-radius: 4px;
+    min-height: 5px;
 }
 
-/* VDE Fluent Titlebar Button Controls */
+scale highlight {
+    background-color: #38bdf8;
+    border-radius: 4px;
+}
+
+scale slider {
+    background-color: #ffffff;
+    border-radius: 50%;
+    min-width: 15px;
+    min-height: 15px;
+}
+
 headerbar button.titlebutton {
+    min-height: 28px;
+    min-width: 38px;
+    padding: 0;
     background: transparent;
+    background-image: none;
     border: none;
     border-radius: 4px;
-    min-height: 28px;
-    min-width: 42px;
-    margin: 2px 1px;
-    padding: 0;
-    color: #a1a1aa;
-    transition: all 0.15s ease;
+    box-shadow: none;
 }
 
 headerbar button.titlebutton:hover {
-    background: rgba(255, 255, 255, 0.08);
-    color: #ffffff;
-}
-
-headerbar button.titlebutton:active {
-    background: rgba(255, 255, 255, 0.04);
+    background-color: rgba(255, 255, 255, 0.09);
 }
 
 headerbar button.titlebutton.close:hover {
     background-color: #c42b1c;
     color: #ffffff;
 }
-
-headerbar button.titlebutton.close:active {
-    background-color: #a82315;
-    color: #ffffff;
-}
-
-/* Modern Rounded Floating Scrollbars */
-scrollbar {
-    background: transparent;
-    border: none;
-}
-scrollbar trough {
-    background: transparent;
-    border: none;
-}
-scrollbar slider {
-    background-color: rgba(255, 255, 255, 0.18);
-    border-radius: 999px;
-    border: none;
-    min-width: 6px;
-    min-height: 6px;
-    margin: 3px;
-    transition: all 0.2s ease;
-}
-scrollbar slider:hover {
-    background-color: rgba(255, 255, 255, 0.38);
-}
 """
 
-def run_cmd(cmd_list):
-    try:
-        return subprocess.check_output(cmd_list, stderr=subprocess.DEVNULL, universal_newlines=True).strip()
-    except Exception:
-        return ""
+WALLPAPERS = [
+    ("Default VDE", os.path.join(ASSETS_DIR, "wallpapers", "default.png")),
+    ("Mica Dark", os.path.join(ASSETS_DIR, "wallpapers", "vde_mica_dark.png")),
+    ("Abstract Flow", os.path.join(ASSETS_DIR, "wallpapers", "vde_abstract_flow.png")),
+    ("Aurora", os.path.join(ASSETS_DIR, "wallpapers", "vde_aurora_ribbon.png")),
+    ("Nebula", os.path.join(ASSETS_DIR, "wallpapers", "vde_cosmic_nebula.png")),
+    ("Crystal Waves", os.path.join(ASSETS_DIR, "wallpapers", "vde_crystal_waves.png")),
+]
 
-def get_memory_info():
+
+def _get_mem_summary():
     try:
-        with open("/proc/meminfo", "r") as f:
-            lines = f.readlines()
-        mem_total = 0
-        mem_avail = 0
-        for l in lines:
-            if l.startswith("MemTotal:"):
-                mem_total = int(l.split()[1]) // 1024
-            elif l.startswith("MemAvailable:"):
-                mem_avail = int(l.split()[1]) // 1024
-        mem_used = mem_total - mem_avail
-        return f"{mem_used} MB / {mem_total} MB"
+        info = {}
+        with open("/proc/meminfo", encoding="utf-8") as f:
+            for line in f:
+                k, v = line.split(":", 1)
+                info[k.strip()] = int(v.strip().split()[0])
+        total_gb = info.get("MemTotal", 0) / (1024 * 1024)
+        avail_gb = info.get("MemAvailable", 0) / (1024 * 1024)
+        used_gb = max(0.0, total_gb - avail_gb)
+        return f"{used_gb:.1f} GB / {total_gb:.1f} GB"
     except Exception:
         return "Unknown"
 
-if HAS_GTK:
-    class CrossingsApp(Gtk.Window):
-        def __init__(self):
-            super().__init__(title="Settings — Crossings")
-            self.set_icon_name("crossings")
-            Gtk.Window.set_default_icon_name("crossings")
-            self.set_default_size(920, 640)
-            self.set_position(Gtk.WindowPosition.CENTER)
 
-            # Apply CSS styling
-            css_provider = Gtk.CssProvider()
-            css_provider.load_from_data(CSS_STYLE)
-            Gtk.StyleContext.add_provider_for_screen(
-                Gdk.Screen.get_default(),
-                css_provider,
-                Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-            )
+def _get_cpu_model():
+    try:
+        with open("/proc/cpuinfo", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("model name"):
+                    return line.split(":", 1)[1].strip()
+    except Exception:
+        pass
+    return platform.processor() or platform.machine()
 
-            # HeaderBar
-            header = Gtk.HeaderBar()
-            header.set_show_close_button(True)
-            header.set_decoration_layout(":minimize,maximize,close")
-            header.props.title = "Settings"
-            header.props.subtitle = "Crossings Hub"
-            self.set_titlebar(header)
 
-            # Main Layout
-            hpaned = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
-            self.add(hpaned)
+def _load_thumb(path, w, h):
+    if os.path.isfile(path):
+        try:
+            pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, w, h, False)
+            return Gtk.Image.new_from_pixbuf(pb)
+        except Exception:
+            pass
+    return load_icon("image-x-generic", min(w, h))
 
-            # Left Sidebar
-            sidebar_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-            sidebar_box.get_style_context().add_class("sidebar")
-            sidebar_box.set_size_request(220, -1)
-            hpaned.pack_start(sidebar_box, False, False, 0)
 
-            # Search entry in sidebar
-            search_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
-            search_box.set_margin_top(12)
-            search_box.set_margin_bottom(8)
-            search_box.set_margin_start(12)
-            search_box.set_margin_end(12)
-            search_entry = Gtk.SearchEntry()
-            search_entry.set_placeholder_text("Find a setting")
-            search_box.pack_start(search_entry, True, True, 0)
-            sidebar_box.pack_start(search_box, False, False, 0)
+def _make_row(title, subtitle, right_widget):
+    row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+    row.get_style_context().add_class("setting-row")
 
-            # Stack & Sidebar List
-            self.stack = Gtk.Stack()
-            self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
-            self.stack.set_transition_duration(150)
-            hpaned.pack_start(self.stack, True, True, 0)
+    left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    left.set_valign(Gtk.Align.CENTER)
+    t = Gtk.Label(label=title, xalign=0)
+    t.get_style_context().add_class("row-title")
+    left.pack_start(t, False, False, 0)
+    if subtitle:
+        s = Gtk.Label(label=subtitle, xalign=0)
+        s.get_style_context().add_class("row-sub")
+        s.set_line_wrap(True)
+        left.pack_start(s, False, False, 0)
 
-            self.listbox = Gtk.ListBox()
-            self.listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
-            self.listbox.connect("row-selected", self.on_sidebar_selected)
-            sidebar_box.pack_start(self.listbox, True, True, 0)
+    row.pack_start(left, True, True, 0)
+    if right_widget is not None:
+        right_widget.set_valign(Gtk.Align.CENTER)
+        row.pack_end(right_widget, False, False, 0)
+    return row
 
-            # Sidebar Items
-            self.pages = [
-                ("system", "🖥️  System & Display"),
-                ("personalization", "🎨  Personalization"),
-                ("audio", "🔊  Sound & Audio"),
-                ("privacy", "🛡️  Privacy & Telemetry"),
-                ("about", "ℹ️  About VDE")
-            ]
 
-            for page_id, title in self.pages:
-                row = Gtk.ListBoxRow()
-                lbl = Gtk.Label(label=title, xalign=0)
-                row.add(lbl)
-                row.page_id = page_id
-                self.listbox.add(row)
+def _make_group_label(text):
+    lbl = Gtk.Label(label=text, xalign=0)
+    lbl.get_style_context().add_class("group-label")
+    return lbl
 
-            # Build Pages
-            self.build_system_page()
-            self.build_personalization_page()
-            self.build_audio_page()
-            self.build_privacy_page()
-            self.build_about_page()
 
-            # Select first row
-            first_row = self.listbox.get_row_at_index(0)
-            if first_row:
-                self.listbox.select_row(first_row)
+def _make_page_container(title):
+    scrolled = Gtk.ScrolledWindow()
+    scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
 
-        def on_sidebar_selected(self, listbox, row):
-            if row and hasattr(row, 'page_id'):
-                self.stack.set_visible_child_name(row.page_id)
+    outer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+    col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+    col.get_style_context().add_class("content-wrap")
+    col.set_size_request(620, -1)
+    col.set_halign(Gtk.Align.FILL)
+    col.set_hexpand(True)
 
-        def build_system_page(self):
-            scrolled = Gtk.ScrolledWindow()
-            scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-            page.get_style_context().add_class("content-page")
-            scrolled.add(page)
+    hdr = Gtk.Label(label=title, xalign=0)
+    hdr.get_style_context().add_class("page-title")
+    col.pack_start(hdr, False, False, 0)
 
-            # Title
-            t = Gtk.Label(label="System & Display", xalign=0)
-            t.get_style_context().add_class("page-title")
-            page.pack_start(t, False, False, 0)
+    outer.pack_start(col, True, True, 0)
+    scrolled.add(outer)
+    return scrolled, col
 
-            sub = Gtk.Label(label="Manage monitors, display scaling, refresh rate, and power options.", xalign=0)
-            sub.get_style_context().add_class("page-subtitle")
-            page.pack_start(sub, False, False, 0)
 
-            # Card: Display Resolution & Scaling
-            card1 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-            card1.get_style_context().add_class("card")
-            page.pack_start(card1, False, False, 0)
+class CrossingsApp(Gtk.Window):
+    def __init__(self):
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self.set_title("Settings")
+        self.set_default_size(1020, 660)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.get_style_context().add_class("crossings-win")
+        self.connect("destroy", Gtk.main_quit)
 
-            ct1 = Gtk.Label(label="Display Resolution & Scaling", xalign=0)
-            ct1.get_style_context().add_class("card-title")
-            card1.pack_start(ct1, False, False, 0)
+        # Headerbar with centered search bar
+        hb = Gtk.HeaderBar()
+        hb.set_show_close_button(True)
+        hb.get_style_context().add_class("crossings-hdr")
+        self.set_titlebar(hb)
 
-            cd1 = Gtk.Label(label="Wayland wlroots output scaling and resolution controls.", xalign=0)
-            cd1.get_style_context().add_class("card-desc")
-            card1.pack_start(cd1, False, False, 0)
+        title_lbl = Gtk.Label(label="Settings")
+        title_lbl.set_margin_start(6)
+        hb.pack_start(title_lbl)
 
-            scale_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-            scale_lbl = Gtk.Label(label="Display Scale:", xalign=0)
-            scale_row.pack_start(scale_lbl, False, False, 0)
+        self.search_entry = Gtk.SearchEntry()
+        self.search_entry.set_placeholder_text("Find a setting...")
+        self.search_entry.get_style_context().add_class("hdr-search")
+        self.search_entry.connect("search-changed", self._on_search)
+        hb.set_custom_title(self.search_entry)
 
-            scale_combo = Gtk.ComboBoxText()
-            scale_combo.append("1.0", "100% (Native)")
-            scale_combo.append("1.25", "125% (Balanced)")
-            scale_combo.append("1.5", "150% (High DPI)")
-            scale_combo.append("2.0", "200% (Retina)")
-            scale_combo.set_active(0)
-            scale_combo.connect("changed", self.on_scale_changed)
-            scale_row.pack_start(scale_combo, False, False, 0)
+        # Main Split: Sidebar | Stack
+        root = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        self.add(root)
 
-            mirror_btn = Gtk.Button(label="Mirror / Project Displays (❖+P)")
-            mirror_btn.get_style_context().add_class("card-btn")
-            mirror_btn.connect("clicked", lambda b: subprocess.Popen(["/usr/local/bin/vde-display-toggle"]))
-            scale_row.pack_end(mirror_btn, False, False, 0)
+        self.nav_buttons = {}
+        self.stack = Gtk.Stack()
+        self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self.stack.set_transition_duration(120)
 
-            card1.pack_start(scale_row, False, False, 0)
+        root.pack_start(self._build_sidebar(), False, False, 0)
+        root.pack_start(self.stack, True, True, 0)
 
-            # Card: Brightness
-            card2 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-            card2.get_style_context().add_class("card")
-            page.pack_start(card2, False, False, 0)
+        # Build all pages
+        self._build_home_page()
+        self._build_display_page()
+        self._build_sound_page()
+        self._build_power_page()
+        self._build_network_page()
+        self._build_personalization_page()
+        self._build_privacy_page()
+        self._build_about_page()
 
-            ct2 = Gtk.Label(label="Display Brightness", xalign=0)
-            ct2.get_style_context().add_class("card-title")
-            card2.pack_start(ct2, False, False, 0)
+        self._select_page("home")
 
-            b_slider = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 10, 100, 5)
-            b_slider.set_value(80)
-            b_slider.connect("value-changed", self.on_brightness_changed)
-            card2.pack_start(b_slider, False, False, 0)
+    def _build_sidebar(self):
+        wrap = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        wrap.set_size_request(228, -1)
+        wrap.get_style_context().add_class("nav-sidebar")
 
-            # Card: Power Controls
-            card3 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-            card3.get_style_context().add_class("card")
-            page.pack_start(card3, False, False, 0)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        nav_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        scroll.add(nav_list)
 
-            ct3 = Gtk.Label(label="Power Actions", xalign=0)
-            ct3.get_style_context().add_class("card-title")
-            card3.pack_start(ct3, False, False, 0)
+        sections = [
+            (None, [("home", "Home", "go-home")]),
+            ("Device", [
+                ("display", "Display", "video-display"),
+                ("sound", "Sound & Audio", "audio-volume-high"),
+                ("power", "Power & Battery", "system-shutdown"),
+            ]),
+            ("Connectivity", [
+                ("network", "Network & Bluetooth", "network-wireless"),
+            ]),
+            ("Appearance", [
+                ("personalization", "Personalization", "applications-graphics"),
+            ]),
+            ("System", [
+                ("privacy", "Privacy & Security", "security-high"),
+                ("about", "About VDE", "dialog-information"),
+            ]),
+        ]
 
-            power_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-            card3.pack_start(power_box, False, False, 0)
+        for sec_title, items in sections:
+            if sec_title:
+                lbl = Gtk.Label(label=sec_title, xalign=0)
+                lbl.get_style_context().add_class("nav-section")
+                nav_list.pack_start(lbl, False, False, 0)
+            for page_id, label, icon_name in items:
+                btn = Gtk.Button()
+                btn.get_style_context().add_class("nav-item")
+                row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+                row.pack_start(load_icon(icon_name, 16, icon_name), False, False, 0)
+                tl = Gtk.Label(label=label, xalign=0)
+                tl.get_style_context().add_class("nav-item-label")
+                row.pack_start(tl, True, True, 0)
+                btn.add(row)
+                btn.connect("clicked", lambda _b, pid=page_id: self._select_page(pid))
+                nav_list.pack_start(btn, False, False, 0)
+                self.nav_buttons[page_id] = (btn, label.lower())
 
-            lock_btn = Gtk.Button(label="🔒 Lock (❖+L)")
-            lock_btn.get_style_context().add_class("card-btn")
-            lock_btn.connect("clicked", lambda b: subprocess.Popen(["loginctl", "lock-session"]))
-            power_box.pack_start(lock_btn, False, False, 0)
+        wrap.pack_start(scroll, True, True, 0)
 
-            reboot_btn = Gtk.Button(label="🔄 Restart")
-            reboot_btn.get_style_context().add_class("card-btn")
-            reboot_btn.connect("clicked", lambda b: subprocess.Popen(["systemctl", "reboot"]))
-            power_box.pack_start(reboot_btn, False, False, 0)
+        # User profile footer (OpenClaw style)
+        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        footer.get_style_context().add_class("sidebar-footer")
+        footer.pack_start(load_icon("avatar-default", 20, "user-info"), False, False, 0)
+        ulbl = Gtk.Label(label=getpass.getuser().capitalize(), xalign=0)
+        ulbl.get_style_context().add_class("nav-item-label")
+        footer.pack_start(ulbl, True, True, 0)
+        wrap.pack_end(footer, False, False, 0)
 
-            poweroff_btn = Gtk.Button(label="⏻ Shut Down")
-            poweroff_btn.get_style_context().add_class("card-btn")
-            poweroff_btn.connect("clicked", lambda b: subprocess.Popen(["systemctl", "poweroff"]))
-            power_box.pack_start(poweroff_btn, False, False, 0)
+        return wrap
 
-            self.stack.add_named(scrolled, "system")
+    def _select_page(self, page_id):
+        self.stack.set_visible_child_name(page_id)
+        for pid, (btn, _) in self.nav_buttons.items():
+            ctx = btn.get_style_context()
+            if pid == page_id:
+                ctx.add_class("active")
+            else:
+                ctx.remove_class("active")
 
-        def on_scale_changed(self, combo):
-            val = combo.get_active_id()
-            if val and shutil.which("wlr-randr"):
-                try:
-                    subprocess.Popen(["wlr-randr", "--scale", val])
-                except Exception:
-                    pass
+    def _on_search(self, entry):
+        q = entry.get_text().strip().lower()
+        for pid, (btn, label) in self.nav_buttons.items():
+            btn.set_visible(not q or q in label or q in pid)
 
-        def on_brightness_changed(self, scale):
-            val = int(scale.get_value())
-            if shutil.which("brightnessctl"):
-                try:
-                    subprocess.Popen(["brightnessctl", "set", f"{val}%"])
-                except Exception:
-                    pass
+    # ------------------------------------------------------------------
+    # Pages
+    # ------------------------------------------------------------------
+    def _build_home_page(self):
+        scrolled, col = _make_page_container("Home")
 
-        def build_personalization_page(self):
-            scrolled = Gtk.ScrolledWindow()
-            scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-            page.get_style_context().add_class("content-page")
-            scrolled.add(page)
+        # Device Banner
+        banner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
+        banner.get_style_context().add_class("bento-card")
+        banner.set_margin_bottom(14)
 
-            t = Gtk.Label(label="Personalization", xalign=0)
-            t.get_style_context().add_class("page-title")
-            page.pack_start(t, False, False, 0)
+        wp_path = os.path.expanduser("~/.config/vde/wallpaper.png")
+        if not os.path.isfile(wp_path):
+            wp_path = os.path.join(ASSETS_DIR, "wallpapers", "default.png")
+        banner.pack_start(_load_thumb(wp_path, 96, 56), False, False, 0)
 
-            sub = Gtk.Label(label="Customize Mica & Frosted Glass surfaces, wallpapers, and accent colors.", xalign=0)
-            sub.get_style_context().add_class("page-subtitle")
-            page.pack_start(sub, False, False, 0)
+        dev_info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        dev_info.set_valign(Gtk.Align.CENTER)
+        hn = Gtk.Label(label=socket.gethostname(), xalign=0)
+        hn.get_style_context().add_class("bento-title")
+        sub = Gtk.Label(label=f"Victorious Desktop Environment  •  RAM {_get_mem_summary()}", xalign=0)
+        sub.get_style_context().add_class("row-sub")
+        dev_info.pack_start(hn, False, False, 0)
+        dev_info.pack_start(sub, False, False, 0)
+        banner.pack_start(dev_info, True, True, 0)
+        col.pack_start(banner, False, False, 0)
 
-            # Surface Material Theme Card (Mica / Frosted Glass / Solid Dark)
-            card_mat = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-            card_mat.get_style_context().add_class("card")
-            page.pack_start(card_mat, False, False, 0)
+        # Two-column Bento Grid
+        grid = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True)
+        col.pack_start(grid, False, False, 0)
 
-            ct_mat = Gtk.Label(label="Surface Material & Glass Theme", xalign=0)
-            ct_mat.get_style_context().add_class("card-title")
-            card_mat.pack_start(ct_mat, False, False, 0)
+        # Left Bento: Recommended Settings
+        rec_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        rec_card.get_style_context().add_class("bento-card")
+        rt = Gtk.Label(label="Recommended settings", xalign=0)
+        rt.get_style_context().add_class("bento-title")
+        rs = Gtk.Label(label="Commonly used VDE controls", xalign=0)
+        rs.get_style_context().add_class("bento-sub")
+        rec_card.pack_start(rt, False, False, 0)
+        rec_card.pack_start(rs, False, False, 0)
 
-            mat_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-            for label, mode_id in (
-                ("Mica (Wallpaper Tint)", "mica"),
-                ("Frosted Glass (Acrylic)", "frosted"),
-                ("Solid Dark", "solid"),
-            ):
-                mbtn = Gtk.Button(label=label)
-                mbtn.get_style_context().add_class("card-btn")
-                mbtn.connect("clicked", lambda _b, m=mode_id: self.set_surface_material(m))
-                mat_row.pack_start(mbtn, False, False, 0)
-            card_mat.pack_start(mat_row, False, False, 0)
+        for label, icon, target in (
+            ("Display & Scaling", "video-display", "display"),
+            ("Personalization & Glass", "applications-graphics", "personalization"),
+            ("Sound & Output", "audio-volume-high", "sound"),
+            ("Power & Sleep", "system-shutdown", "power"),
+        ):
+            lb = Gtk.Button()
+            lb.get_style_context().add_class("link-row")
+            r = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            r.pack_start(load_icon(icon, 16, icon), False, False, 0)
+            r.pack_start(Gtk.Label(label=label, xalign=0), True, True, 0)
+            r.pack_end(Gtk.Label(label="›"), False, False, 0)
+            lb.add(r)
+            lb.connect("clicked", lambda _b, pid=target: self._select_page(pid))
+            rec_card.pack_start(lb, False, False, 0)
+        grid.attach(rec_card, 0, 0, 1, 1)
 
-            # Wallpaper Presets Card
-            card1 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-            card1.get_style_context().add_class("card")
-            page.pack_start(card1, False, False, 0)
+        # Right Bento: Personalize your device
+        pers_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        pers_card.get_style_context().add_class("bento-card")
+        pt = Gtk.Label(label="Personalize your device", xalign=0)
+        pt.get_style_context().add_class("bento-title")
+        ps = Gtk.Label(label="Pick a wallpaper or surface material", xalign=0)
+        ps.get_style_context().add_class("bento-sub")
+        pers_card.pack_start(pt, False, False, 0)
+        pers_card.pack_start(ps, False, False, 0)
 
-            ct1 = Gtk.Label(label="High-Definition Wallpapers", xalign=0)
-            ct1.get_style_context().add_class("card-title")
-            card1.pack_start(ct1, False, False, 0)
+        wp_grid = Gtk.Grid(column_spacing=6, row_spacing=6, column_homogeneous=True)
+        for idx, (name, path) in enumerate(WALLPAPERS):
+            tb = Gtk.Button()
+            tb.get_style_context().add_class("wp-thumb-btn")
+            tb.set_tooltip_text(name)
+            tb.add(_load_thumb(path, 90, 52))
+            tb.connect("clicked", lambda _b, p=path: self._apply_wallpaper(p))
+            wp_grid.attach(tb, idx % 3, idx // 3, 1, 1)
+        pers_card.pack_start(wp_grid, False, False, 0)
 
-            flow_box = Gtk.FlowBox()
-            flow_box.set_valign(Gtk.Align.START)
-            flow_box.set_max_children_per_line(3)
-            flow_box.set_selection_mode(Gtk.SelectionMode.NONE)
-            card1.pack_start(flow_box, False, False, 0)
+        mat_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        mat_row.pack_start(Gtk.Label(label="Surface material", xalign=0), True, True, 0)
+        mat_row.pack_end(self._make_material_combo(), False, False, 0)
+        pers_card.pack_start(mat_row, False, False, 0)
+        grid.attach(pers_card, 1, 0, 1, 1)
 
-            wallpapers_imgs = [
-                ("Default VDE Mica (Logo)", "/usr/share/vde/assets/wallpapers/default.png"),
-                ("Mica Dark Obsidian", "/usr/share/vde/assets/wallpapers/vde_mica_dark.png"),
-                ("Abstract Fluent Flow", "/usr/share/vde/assets/wallpapers/vde_abstract_flow.png"),
-                ("Aurora Ribbon", "/usr/share/vde/assets/wallpapers/vde_aurora_ribbon.png"),
-                ("Cosmic Deep Nebula", "/usr/share/vde/assets/wallpapers/vde_cosmic_nebula.png"),
-                ("Crystal Waves", "/usr/share/vde/assets/wallpapers/vde_crystal_waves.png")
-            ]
+        self.stack.add_named(scrolled, "home")
 
-            for name, path in wallpapers_imgs:
-                btn = Gtk.Button(label=f"🖼️ {name}")
-                btn.get_style_context().add_class("card-btn")
-                btn.connect("clicked", lambda b, p=path: self.set_wallpaper_image(p))
-                flow_box.add(btn)
+    def _build_display_page(self):
+        scrolled, col = _make_page_container("Display")
 
-            browse_btn = Gtk.Button(label="📁 Browse Custom Image...")
-            browse_btn.get_style_context().add_class("card-btn")
-            browse_btn.connect("clicked", self.on_browse_wallpaper)
-            card1.pack_start(browse_btn, False, False, 0)
+        col.pack_start(_make_group_label("Scale & layout"), False, False, 0)
+        scale_combo = Gtk.ComboBoxText()
+        for val, text in (("1.0", "100% (Native)"), ("1.25", "125%"), ("1.5", "150%"), ("2.0", "200%")):
+            scale_combo.append(val, text)
+        scale_combo.set_active(0)
+        scale_combo.connect("changed", self._on_scale_changed)
+        col.pack_start(_make_row("Display scale", "Adjust text, app, and UI scaling", scale_combo), False, False, 0)
 
-            # Solid Color Palette Card
-            card_colors = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-            card_colors.get_style_context().add_class("card")
-            page.pack_start(card_colors, False, False, 0)
+        proj_btn = Gtk.Button(label="Project displays")
+        proj_btn.get_style_context().add_class("row-action-btn")
+        proj_btn.connect("clicked", lambda *_: subprocess.Popen(["/usr/local/bin/vde-display-toggle"], start_new_session=True))
+        col.pack_start(_make_row("Multiple displays", "Mirror, extend, or switch outputs (❖+P)", proj_btn), False, False, 0)
 
-            ct_c = Gtk.Label(label="Solid Accent Wallpapers", xalign=0)
-            ct_c.get_style_context().add_class("card-title")
-            card_colors.pack_start(ct_c, False, False, 0)
+        col.pack_start(_make_group_label("Brightness & color"), False, False, 0)
+        bri = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 10, 100, 5)
+        bri.set_size_request(200, -1)
+        bri.set_value(85)
+        bri.set_draw_value(False)
+        bri.connect("value-changed", lambda s: subprocess.Popen(["brightnessctl", "set", f"{int(s.get_value())}%"]) if shutil.which("brightnessctl") else None)
+        col.pack_start(_make_row("Brightness", "Adjust built-in display backlight", bri), False, False, 0)
 
-            wall_grid = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-            card_colors.pack_start(wall_grid, False, False, 0)
+        nl_sw = Gtk.Switch()
+        nl_sw.connect("state-set", lambda _w, st: (subprocess.Popen(["sh", "-c", "wlsunset -T 4000 &" if st else "pkill -x wlsunset"]), False)[1])
+        col.pack_start(_make_row("Night light", "Use warmer colors at night to reduce eye strain", nl_sw), False, False, 0)
 
-            wallpapers = [
-                ("Mica Zinc", "#18181b"),
-                ("Obsidian", "#09090b"),
-                ("Deep Slate", "#0f172a"),
-                ("Midnight", "#030712"),
-                ("Forest Zinc", "#141e17")
-            ]
+        self.stack.add_named(scrolled, "display")
 
-            for name, hex_code in wallpapers:
-                btn = Gtk.Button(label=f"⬛ {name}")
-                btn.get_style_context().add_class("card-btn")
-                btn.connect("clicked", lambda b, c=hex_code: self.set_wallpaper(c))
-                wall_grid.pack_start(btn, True, True, 0)
+    def _build_sound_page(self):
+        scrolled, col = _make_page_container("Sound & Audio")
 
-            # Accent Colors Card
-            card2 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-            card2.get_style_context().add_class("card")
-            page.pack_start(card2, False, False, 0)
+        col.pack_start(_make_group_label("Output"), False, False, 0)
+        vol = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
+        vol.set_size_request(200, -1)
+        vol.set_value(75)
+        vol.set_draw_value(False)
+        vol.connect(
+            "value-changed",
+            lambda s: subprocess.Popen(
+                ["sh", "-c", f"pactl set-sink-volume @DEFAULT_SINK@ {int(s.get_value())}% 2>/dev/null || wpctl set-volume @DEFAULT_AUDIO_SINK@ {s.get_value()/100:.2f} 2>/dev/null"]
+            ),
+        )
+        col.pack_start(_make_row("Master volume", "PipeWire / PulseAudio system output level", vol), False, False, 0)
 
-            ct2 = Gtk.Label(label="Accent Color", xalign=0)
-            ct2.get_style_context().add_class("card-title")
-            card2.pack_start(ct2, False, False, 0)
+        mute_sw = Gtk.Switch()
+        mute_sw.connect("state-set", lambda _w, st: (subprocess.Popen(["sh", "-c", f"pactl set-sink-mute @DEFAULT_SINK@ {'1' if st else '0'} 2>/dev/null || wpctl set-mute @DEFAULT_AUDIO_SINK@ {'1' if st else '0'} 2>/dev/null"]), False)[1])
+        col.pack_start(_make_row("Mute output", "Silence all desktop audio streams", mute_sw), False, False, 0)
 
-            acc_grid = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-            card2.pack_start(acc_grid, False, False, 0)
+        self.stack.add_named(scrolled, "sound")
 
-            accents = [
-                ("Electric Cyan", "#38bdf8"),
-                ("Fluent Blue", "#0078d4"),
-                ("Mica Indigo", "#6366f1"),
-                ("Emerald", "#10b981")
-            ]
+    def _build_power_page(self):
+        scrolled, col = _make_page_container("Power & Battery")
 
-            for name, color in accents:
-                btn = Gtk.Button(label=f"● {name}")
-                btn.get_style_context().add_class("card-btn")
-                acc_grid.pack_start(btn, True, True, 0)
+        col.pack_start(_make_group_label("Session actions"), False, False, 0)
+        for title, sub, lbl, cmd in (
+            ("Lock screen", "Lock current VDE session immediately (❖+L)", "Lock", "sh -c 'swaylock -c 18181b || loginctl lock-session'"),
+            ("Restart computer", "Reboot cleanly through VDE Plymouth splash", "Restart", "systemctl reboot"),
+            ("Shut down", "Power off cleanly through VDE Plymouth splash", "Shut down", "systemctl poweroff"),
+        ):
+            btn = Gtk.Button(label=lbl)
+            btn.get_style_context().add_class("row-action-btn")
+            btn.connect("clicked", lambda _b, c=cmd: subprocess.Popen(c, shell=True))
+            col.pack_start(_make_row(title, sub, btn), False, False, 0)
 
-            self.stack.add_named(scrolled, "personalization")
+        self.stack.add_named(scrolled, "power")
 
-        def set_surface_material(self, mode):
-            try:
-                conf_dir = os.path.expanduser("~/.config/vde")
-                os.makedirs(conf_dir, exist_ok=True)
-                with open(os.path.join(conf_dir, "material.conf"), "w", encoding="utf-8") as f:
-                    f.write(mode + "\n")
-                subprocess.Popen(["/usr/local/bin/vde-shell-ctl", "reload-mica"], start_new_session=True)
-            except Exception as e:
-                print(f"[Crossings] Material switch error: {e}")
+    def _build_network_page(self):
+        scrolled, col = _make_page_container("Network & Bluetooth")
 
-        def set_wallpaper_image(self, file_path):
+        col.pack_start(_make_group_label("Wireless"), False, False, 0)
+        wifi_sw = Gtk.Switch()
+        wifi_sw.set_active(True)
+        wifi_sw.connect("state-set", lambda _w, st: (subprocess.Popen(["nmcli", "radio", "wifi", "on" if st else "off"]) if shutil.which("nmcli") else None, False)[1])
+        col.pack_start(_make_row("Wi-Fi", "Connect to wireless networks via NetworkManager", wifi_sw), False, False, 0)
+
+        bt_sw = Gtk.Switch()
+        bt_sw.connect("state-set", lambda _w, st: (subprocess.Popen(["bluetoothctl", "power", "on" if st else "off"]) if shutil.which("bluetoothctl") else None, False)[1])
+        col.pack_start(_make_row("Bluetooth", "Discover and pair wireless headsets and controllers", bt_sw), False, False, 0)
+
+        self.stack.add_named(scrolled, "network")
+
+    def _build_personalization_page(self):
+        scrolled, col = _make_page_container("Personalization")
+
+        col.pack_start(_make_group_label("Surface material & glass"), False, False, 0)
+        col.pack_start(
+            _make_row("Desktop material", "Switch live between Mica, Frosted Glass, or Solid Dark", self._make_material_combo()),
+            False,
+            False,
+            0,
+        )
+
+        col.pack_start(_make_group_label("Wallpaper"), False, False, 0)
+        wp_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        wp_card.get_style_context().add_class("bento-card")
+        wp_grid = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True)
+        for idx, (name, path) in enumerate(WALLPAPERS):
+            tb = Gtk.Button()
+            tb.get_style_context().add_class("wp-thumb-btn")
+            tb.set_tooltip_text(name)
+            tb.add(_load_thumb(path, 150, 88))
+            tb.connect("clicked", lambda _b, p=path: self._apply_wallpaper(p))
+            wp_grid.attach(tb, idx % 3, idx // 3, 1, 1)
+        wp_card.pack_start(wp_grid, False, False, 0)
+
+        browse = Gtk.Button(label="Browse custom image...")
+        browse.get_style_context().add_class("row-action-btn")
+        browse.set_halign(Gtk.Align.START)
+        browse.connect("clicked", self._on_browse_wallpaper)
+        wp_card.pack_start(browse, False, False, 0)
+        col.pack_start(wp_card, False, False, 0)
+
+        self.stack.add_named(scrolled, "personalization")
+
+    def _build_privacy_page(self):
+        scrolled, col = _make_page_container("Privacy & Security")
+
+        col.pack_start(_make_group_label("Telemetry & diagnostics"), False, False, 0)
+        for title, sub, active in (
+            ("Zero-telemetry mode", "No analytics, crash uploads, or background tracking daemons", True),
+            ("Local-only app search", "App Launcher searches only installed local applications", True),
+        ):
+            sw = Gtk.Switch()
+            sw.set_active(active)
+            sw.set_sensitive(False)
+            col.pack_start(_make_row(title, sub, sw), False, False, 0)
+
+        self.stack.add_named(scrolled, "privacy")
+
+    def _build_about_page(self):
+        scrolled, col = _make_page_container("About VDE")
+
+        col.pack_start(_make_group_label("Device specifications"), False, False, 0)
+        for title, val in (
+            ("Device name", socket.gethostname()),
+            ("Processor", _get_cpu_model()),
+            ("Memory", _get_mem_summary()),
+            ("Kernel", f"{platform.system()} {platform.release()}"),
+            ("Desktop Environment", "Victorious Desktop Environment (VDE v2) on Labwc"),
+            ("License", "Vopple Public License (VPL) v2.0"),
+        ):
+            vl = Gtk.Label(label=val, xalign=1)
+            vl.get_style_context().add_class("row-sub")
+            col.pack_start(_make_row(title, None, vl), False, False, 0)
+
+        self.stack.add_named(scrolled, "about")
+
+    # ------------------------------------------------------------------
+    # Handlers
+    # ------------------------------------------------------------------
+    def _make_material_combo(self):
+        combo = Gtk.ComboBoxText()
+        modes = (("mica", "Mica"), ("frosted", "Frosted Glass"), ("solid", "Solid Dark"))
+        cur = get_material_mode()
+        active_idx = 0
+        for i, (mid, label) in enumerate(modes):
+            combo.append(mid, label)
+            if mid == cur:
+                active_idx = i
+        combo.set_active(active_idx)
+        combo.connect("changed", self._on_material_changed)
+        return combo
+
+    def _on_material_changed(self, combo):
+        mode = combo.get_active_id()
+        if not mode:
+            return
+        try:
             conf_dir = os.path.expanduser("~/.config/vde")
             os.makedirs(conf_dir, exist_ok=True)
-            target = os.path.join(conf_dir, "wallpaper.png")
-            try:
-                shutil.copyfile(file_path, target)
-            except Exception:
-                pass
-            subprocess.call(["pkill", "-9", "swaybg"])
-            subprocess.Popen(["swaybg", "-i", target, "-m", "fill"])
+            with open(os.path.join(conf_dir, "material.conf"), "w", encoding="utf-8") as f:
+                f.write(mode + "\n")
             subprocess.Popen(["/usr/local/bin/vde-shell-ctl", "reload-mica"], start_new_session=True)
+        except Exception:
+            pass
 
-        def on_browse_wallpaper(self, widget):
-            dialog = Gtk.FileChooserDialog(
-                title="Choose VDE Desktop Wallpaper",
-                parent=self.window,
-                action=Gtk.FileChooserAction.OPEN
-            )
-            dialog.add_buttons(
-                Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
-                Gtk.STOCK_OPEN, Gtk.ResponseType.OK
-            )
-            filter_img = Gtk.FileFilter()
-            filter_img.set_name("Images (*.png, *.jpg, *.jpeg)")
-            filter_img.add_mime_type("image/png")
-            filter_img.add_mime_type("image/jpeg")
-            filter_img.add_pattern("*.png")
-            filter_img.add_pattern("*.jpg")
-            filter_img.add_pattern("*.jpeg")
-            dialog.add_filter(filter_img)
+    def _on_scale_changed(self, combo):
+        val = combo.get_active_id()
+        if val and shutil.which("wlr-randr"):
+            subprocess.Popen(["wlr-randr", "--scale", val], start_new_session=True)
 
-            # Suggest custom background directory if it exists
-            unsloth_dir = "/media/windows/Images/Unsloth"
-            if os.path.exists(unsloth_dir):
-                dialog.set_current_folder(unsloth_dir)
-            elif os.path.exists(os.path.expanduser("~/Pictures")):
-                dialog.set_current_folder(os.path.expanduser("~/Pictures"))
+    def _apply_wallpaper(self, file_path):
+        if not os.path.isfile(file_path):
+            return
+        conf_dir = os.path.expanduser("~/.config/vde")
+        os.makedirs(conf_dir, exist_ok=True)
+        target = os.path.join(conf_dir, "wallpaper.png")
+        try:
+            shutil.copyfile(file_path, target)
+        except OSError:
+            pass
+        subprocess.call(["pkill", "-9", "-x", "swaybg"])
+        if shutil.which("swaybg"):
+            subprocess.Popen(["swaybg", "-i", target, "-m", "fill"], start_new_session=True)
+        subprocess.Popen(["/usr/local/bin/vde-shell-ctl", "reload-mica"], start_new_session=True)
 
-            response = dialog.run()
-            if response == Gtk.ResponseType.OK:
-                selected_file = dialog.get_filename()
-                if selected_file:
-                    self.set_wallpaper_image(selected_file)
-            dialog.destroy()
+    def _on_browse_wallpaper(self, _btn):
+        dlg = Gtk.FileChooserDialog(
+            title="Select Wallpaper Image",
+            parent=self,
+            action=Gtk.FileChooserAction.OPEN,
+        )
+        dlg.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL, Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
+        if dlg.run() == Gtk.ResponseType.OK:
+            self._apply_wallpaper(dlg.get_filename())
+        dlg.destroy()
 
-        def set_wallpaper(self, color_hex):
-            subprocess.call(["pkill", "-9", "swaybg"])
-            subprocess.Popen(["swaybg", "-c", color_hex])
-            # Save configuration
-            conf_dir = os.path.expanduser("~/.config/vde")
-            os.makedirs(conf_dir, exist_ok=True)
-            with open(os.path.join(conf_dir, "wallpaper.color"), "w") as f:
-                f.write(color_hex)
-
-        def build_audio_page(self):
-            scrolled = Gtk.ScrolledWindow()
-            scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-            page.get_style_context().add_class("content-page")
-            scrolled.add(page)
-
-            t = Gtk.Label(label="Sound & Audio", xalign=0)
-            t.get_style_context().add_class("page-title")
-            page.pack_start(t, False, False, 0)
-
-            sub = Gtk.Label(label="WirePlumber and PipeWire sound server management.", xalign=0)
-            sub.get_style_context().add_class("page-subtitle")
-            page.pack_start(sub, False, False, 0)
-
-            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-            card.get_style_context().add_class("card")
-            page.pack_start(card, False, False, 0)
-
-            ct = Gtk.Label(label="Master Volume", xalign=0)
-            ct.get_style_context().add_class("card-title")
-            card.pack_start(ct, False, False, 0)
-
-            vol_slider = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
-            vol_slider.set_value(65)
-            vol_slider.connect("value-changed", self.on_volume_changed)
-            card.pack_start(vol_slider, False, False, 0)
-
-            mute_btn = Gtk.Button(label="🔇 Toggle Mute")
-            mute_btn.get_style_context().add_class("card-btn")
-            mute_btn.connect("clicked", lambda b: subprocess.Popen(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]))
-            card.pack_start(mute_btn, False, False, 0)
-
-            self.stack.add_named(scrolled, "audio")
-
-        def on_volume_changed(self, scale):
-            val = scale.get_value() / 100.0
-            if shutil.which("wpctl"):
-                try:
-                    subprocess.Popen(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{val:.2f}"])
-                except Exception:
-                    pass
-
-        def build_privacy_page(self):
-            scrolled = Gtk.ScrolledWindow()
-            scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-            page.get_style_context().add_class("content-page")
-            scrolled.add(page)
-
-            t = Gtk.Label(label="Privacy & Telemetry", xalign=0)
-            t.get_style_context().add_class("page-title")
-            page.pack_start(t, False, False, 0)
-
-            sub = Gtk.Label(label="Zero-telemetry architecture: no cloud tracking, metrics, or diagnostic daemons.", xalign=0)
-            sub.get_style_context().add_class("page-subtitle")
-            page.pack_start(sub, False, False, 0)
-
-            # Status Badge Card
-            status_card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
-            status_card.get_style_context().add_class("card")
-            page.pack_start(status_card, False, False, 0)
-
-            status_icon = Gtk.Label(label="🛡️", xalign=0.5)
-            status_icon.override_font(Pango.FontDescription("32"))
-            status_card.pack_start(status_icon, False, False, 0)
-
-            status_text_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            status_title = Gtk.Label(label="Zero Telemetry Protection: ACTIVE", xalign=0)
-            status_title.get_style_context().add_class("card-title")
-            status_text_box.pack_start(status_title, False, False, 0)
-
-            status_desc = Gtk.Label(label="All background analytics, crash uploaders, and telemetry sinks are purged.", xalign=0)
-            status_desc.get_style_context().add_class("card-desc")
-            status_text_box.pack_start(status_desc, False, False, 0)
-            status_card.pack_start(status_text_box, True, True, 0)
-
-            badge = Gtk.Label(label="VERIFIED")
-            badge.get_style_context().add_class("badge-green")
-            status_card.pack_end(badge, False, False, 0)
-
-            # Audit Checklist
-            check_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-            check_card.get_style_context().add_class("card")
-            page.pack_start(check_card, False, False, 0)
-
-            ct = Gtk.Label(label="Purged Telemetry Daemons", xalign=0)
-            ct.get_style_context().add_class("card-title")
-            check_card.pack_start(ct, False, False, 0)
-
-            checks = [
-                ("Snap Daemon (snapd)", "PURGED"),
-                ("Ubuntu Report (metrics uploader)", "PURGED"),
-                ("Whoopsie (crash reporter)", "PURGED"),
-                ("Apport & Landscape", "PURGED"),
-                ("Network Outbound Analytics", "BLOCKED (0 KB/s)")
-            ]
-
-            for item, status in checks:
-                row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-                l = Gtk.Label(label=f"✓  {item}", xalign=0)
-                s = Gtk.Label(label=status)
-                s.get_style_context().add_class("badge-green")
-                row.pack_start(l, True, True, 0)
-                row.pack_end(s, False, False, 0)
-                check_card.pack_start(row, False, False, 0)
-
-            self.stack.add_named(scrolled, "privacy")
-
-        def build_about_page(self):
-            scrolled = Gtk.ScrolledWindow()
-            scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-            page.get_style_context().add_class("content-page")
-            scrolled.add(page)
-
-            t = Gtk.Label(label="About VDE", xalign=0)
-            t.get_style_context().add_class("page-title")
-            page.pack_start(t, False, False, 0)
-
-            sub = Gtk.Label(label="Victorious Desktop Environment specifications and license.", xalign=0)
-            sub.get_style_context().add_class("page-subtitle")
-            page.pack_start(sub, False, False, 0)
-
-            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-            card.get_style_context().add_class("card")
-            page.pack_start(card, False, False, 0)
-
-            ct = Gtk.Label(label="Victorious Desktop Environment 1.0 (LTS)", xalign=0)
-            ct.get_style_context().add_class("card-title")
-            card.pack_start(ct, False, False, 0)
-
-            specs = [
-                ("RAM Consumption", get_memory_info() + " (Sub-500 MB idle target)"),
-                ("Compositor", "Labwc (wlroots layer-shell)"),
-                ("Shell Architecture", "Astal / Waybar Fluent Dark Mica"),
-                ("Application Launcher", "Wofi Mica"),
-                ("Terminal Emulator", "Foot (VDE Acrylic)"),
-                ("Linux Kernel", run_cmd(["uname", "-r"]) or "Linux 6.8+"),
-                ("License", "Victorious Public License (VPL) — Zero Telemetry")
-            ]
-
-            for label, val in specs:
-                row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-                l = Gtk.Label(label=f"<b>{label}:</b>", xalign=0)
-                l.set_use_markup(True)
-                v = Gtk.Label(label=val, xalign=1)
-                v.get_style_context().add_class("card-desc")
-                row.pack_start(l, False, False, 0)
-                row.pack_end(v, False, False, 0)
-                card.pack_start(row, False, False, 0)
-
-            self.stack.add_named(scrolled, "about")
 
 def main():
     if not HAS_GTK:
-        print("[Crossings Error] PyGObject (Gtk 3) is required to run Crossings Settings.")
+        print("[Crossings] PyGObject (GTK 3) required.")
         sys.exit(1)
 
+    prov = Gtk.CssProvider()
+    prov.load_from_data(CSS)
+    Gtk.StyleContext.add_provider_for_screen(
+        Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_USER
+    )
     GLib.set_prgname("crossings")
     GLib.set_application_name("Settings")
-
-    app = CrossingsApp()
-    app.connect("destroy", Gtk.main_quit)
-    app.show_all()
+    win = CrossingsApp()
+    win.show_all()
     Gtk.main()
+
 
 if __name__ == "__main__":
     main()
