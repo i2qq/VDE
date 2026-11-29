@@ -819,18 +819,21 @@ class TaskbarWindow(Gtk.Window):
         chevron_btn.connect("clicked", lambda *_: self.shell.toggle_quicksettings())
         right.pack_start(chevron_btn, False, False, 0)
 
-        qs_btn = Gtk.Button()
-        qs_btn.get_style_context().add_class("vde-flat")
+        self.qs_btn = Gtk.Button()
+        self.qs_btn.get_style_context().add_class("vde-flat")
         qs_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self.net_icon = load_icon("wifi", 16, "network-wireless")
         self.vol_icon = load_icon("volume", 16, "audio-volume-high")
         self.bat_icon = load_icon("battery", 16, "battery")
+        self._last_net_state = None
+        self._last_vol_state = None
+        self._last_bat_state = None
         for w in (self.net_icon, self.vol_icon, self.bat_icon):
             qs_box.pack_start(w, False, False, 0)
-        qs_btn.add(qs_box)
-        qs_btn.set_tooltip_text("Quick Settings (❖+A)")
-        qs_btn.connect("clicked", lambda *_: self.shell.toggle_quicksettings())
-        right.pack_start(qs_btn, False, False, 0)
+        self.qs_btn.add(qs_box)
+        self.qs_btn.set_tooltip_text("Quick Settings (❖+A)")
+        self.qs_btn.connect("clicked", lambda *_: self.shell.toggle_quicksettings())
+        right.pack_start(self.qs_btn, False, False, 0)
 
         clock_btn = Gtk.Button()
         clock_btn.get_style_context().add_class("vde-flat")
@@ -874,9 +877,82 @@ class TaskbarWindow(Gtk.Window):
         self.date_lbl.set_text(now.strftime("%m/%d/%Y"))
         return True
 
+    def _set_img_icon(self, img_widget, icon_name, fallback_name):
+        fresh = load_icon(icon_name, 16, fallback_name)
+        pb = fresh.get_pixbuf()
+        if pb is not None:
+            img_widget.set_from_pixbuf(pb)
+        else:
+            img_widget.set_from_icon_name(fallback_name, Gtk.IconSize.MENU)
+            img_widget.set_pixel_size(16)
+
     def _update_status(self):
+        # 1. Live Network State (swap wifi / wifi-off SVG dynamically)
+        online_iface = None
+        try:
+            for iface in os.listdir("/sys/class/net"):
+                if iface == "lo":
+                    continue
+                cf = f"/sys/class/net/{iface}/carrier"
+                if os.path.exists(cf) and open(cf).read().strip() == "1":
+                    online_iface = iface
+                    break
+        except Exception:
+            online_iface = "connected"
+
+        net_state = "on" if online_iface else "off"
+        if net_state != self._last_net_state:
+            self._last_net_state = net_state
+            if online_iface:
+                self._set_img_icon(self.net_icon, "wifi", "network-wireless")
+            else:
+                self._set_img_icon(self.net_icon, "wifi-off", "network-wireless-offline")
+
+        # 2. Live Volume / Mute State (swap volume / volume-low / muted SVG)
+        vol_pct = None
+        muted = False
+        try:
+            m_out = subprocess.check_output(
+                ["pactl", "get-sink-mute", "@DEFAULT_SINK@"], stderr=subprocess.DEVNULL, timeout=0.6
+            ).decode()
+            muted = "yes" in m_out.lower()
+            v_out = subprocess.check_output(
+                ["pactl", "get-sink-volume", "@DEFAULT_SINK@"], stderr=subprocess.DEVNULL, timeout=0.6
+            ).decode()
+            if "/" in v_out:
+                vol_pct = int(v_out.split("/")[1].strip().replace("%", ""))
+        except Exception:
+            pass
+
+        vol_state = "mute" if (muted or vol_pct == 0) else ("low" if (vol_pct is not None and vol_pct < 40) else "high")
+        if vol_state != self._last_vol_state:
+            self._last_vol_state = vol_state
+            if vol_state == "mute":
+                self._set_img_icon(self.vol_icon, "audio-volume-muted", "audio-volume-muted")
+            elif vol_state == "low":
+                self._set_img_icon(self.vol_icon, "volume-low", "audio-volume-low")
+            else:
+                self._set_img_icon(self.vol_icon, "volume", "audio-volume-high")
+
+        # 3. Live Battery State
         bats = glob.glob("/sys/class/power_supply/BAT*")
         self.bat_icon.set_visible(bool(bats))
+        bat_txt = ""
+        if bats:
+            try:
+                cap = int(open(os.path.join(bats[0], "capacity")).read().strip())
+                bat_state = "low" if cap < 20 else "ok"
+                if bat_state != self._last_bat_state:
+                    self._last_bat_state = bat_state
+                    self._set_img_icon(self.bat_icon, "battery-low" if bat_state == "low" else "battery", "battery")
+                bat_txt = f"  •  Battery {cap}%"
+            except Exception:
+                pass
+
+        # Dynamic live tooltip on hover
+        net_txt = f"Connected ({online_iface})" if online_iface else "Disconnected"
+        vol_txt = "Muted" if muted else (f"Volume {vol_pct}%" if vol_pct is not None else "Audio")
+        self.qs_btn.set_tooltip_text(f"{net_txt}  •  {vol_txt}{bat_txt}")
         return True
 
     def _update_indicators(self):
