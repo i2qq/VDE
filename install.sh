@@ -276,6 +276,7 @@ CORE_COMPONENTS=(
     "plymouth/vde/vde.script"
     "plymouth/vde/spinner.png"
     "apps/crossings/crossings_gui.py"
+    "apps/crossings/sys_backend.py"
     "apps/crosspad/crosspad.py"
     "apps/crossminal/crossminal.py"
     "apps/crossaint/crossaint.py"
